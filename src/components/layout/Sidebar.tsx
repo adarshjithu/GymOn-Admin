@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
   LayoutDashboard,
+  BarChart3,
   Building2,
   UserPlus,
   Users,
@@ -16,6 +17,7 @@ import {
   Layers,
   Activity,
   X,
+  BookOpen,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -108,6 +110,23 @@ export default function Sidebar({
           {(isSidebarOpen || isMobileOpen) && <span className="truncate">Dashboard</span>}
         </NavLink>
 
+        {/* 2. Analysis */}
+        <NavLink
+          to="/analysis"
+          onClick={handleNavClick}
+          className={({ isActive }) =>
+            `w-full flex items-center space-x-3.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              isActive
+                ? 'bg-[#00A389] text-white shadow-md shadow-[#00A389]/30'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+            }`
+          }
+          title="Analysis"
+        >
+          <BarChart3 className="h-4 w-4 shrink-0" />
+          {(isSidebarOpen || isMobileOpen) && <span className="truncate">Analysis</span>}
+        </NavLink>
+
         {/* 2. Gym Providers (SEPARATE) */}
         <NavLink
           to="/providers"
@@ -187,6 +206,23 @@ export default function Sidebar({
         >
           <Users className="h-4 w-4 shrink-0" />
           {(isSidebarOpen || isMobileOpen) && <span className="truncate">Customers</span>}
+        </NavLink>
+
+        {/* 6. Blog Management */}
+        <NavLink
+          to="/blogs"
+          onClick={handleNavClick}
+          className={({ isActive }) =>
+            `w-full flex items-center space-x-3.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              isActive
+                ? 'bg-[#00A389] text-white shadow-md shadow-[#00A389]/30'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+            }`
+          }
+          title="Blogs"
+        >
+          <BookOpen className="h-4 w-4 shrink-0" />
+          {(isSidebarOpen || isMobileOpen) && <span className="truncate">Blogs</span>}
         </NavLink>
 
         {/* 6. Master Data (Expandable accordion) */}

@@ -1,20 +1,29 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
   Download,
   Calendar,
   X,
+  ArrowLeft,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 import type { LeadItem } from '../types';
 import { adminApi } from '../api/adminApi';
 
 export default function CustomerLeads() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialGymParam = searchParams.get('gym') || 'All';
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [selectedLead, setSelectedLead] = useState<LeadItem | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [tillDate, setTillDate] = useState('');
   const [cityFilter, setCityFilter] = useState('All');
   const [providerFilter, setProviderFilter] = useState('All');
-  const [gymFilter, setGymFilter] = useState('All');
+  const [gymFilter, setGymFilter] = useState(initialGymParam);
   const [statusFilter, setStatusFilter] = useState('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -47,13 +56,44 @@ export default function CustomerLeads() {
     }
   };
 
+  // Dynamic filter options based on available leads
+  const availableCities = useMemo(() => {
+    const set = new Set<string>();
+    leads.forEach((l) => {
+      if (l.gymCity) set.add(l.gymCity);
+    });
+    ['San Francisco', 'Dallas', 'Denver', 'Kochi', 'Thrissur', 'Trivandrum'].forEach((c) => set.add(c));
+    return Array.from(set);
+  }, [leads]);
+
+  const availableProviders = useMemo(() => {
+    const set = new Set<string>();
+    leads.forEach((l) => {
+      if (l.providerName) set.add(l.providerName);
+    });
+    ['Sarah Connor', 'Alex Morgan', 'ISMAIL', 'ABC Fitness', 'Power Club'].forEach((p) => set.add(p));
+    return Array.from(set);
+  }, [leads]);
+
+  const availableGyms = useMemo(() => {
+    const set = new Set<string>();
+    leads.forEach((l) => {
+      if (l.gymName) set.add(l.gymName);
+    });
+    ['Urban Edge Gym & CrossFit', 'Spartan Hardcore Fitness', 'Apex Performance Gym', 'Iron Fitness', 'Power Fitness', 'Gold Gym', 'Muscle Factory'].forEach((g) => set.add(g));
+    return Array.from(set);
+  }, [leads]);
+
+  // Filter leads by search, date, city, provider, gym, status
   const filteredLeads = (leads || []).filter((lead) => {
     const q = searchQuery.toLowerCase();
     const matchesSearch =
       q === '' ||
       lead.customerName.toLowerCase().includes(q) ||
       lead.customerPhone.includes(q) ||
-      lead.gymName.toLowerCase().includes(q);
+      (lead.originalPhone && lead.originalPhone.includes(q)) ||
+      lead.gymName.toLowerCase().includes(q) ||
+      lead.providerName.toLowerCase().includes(q);
 
     const matchesStatus =
       statusFilter === 'All' || lead.status.toLowerCase() === statusFilter.toLowerCase();
@@ -63,11 +103,140 @@ export default function CustomerLeads() {
 
     const matchesGym = gymFilter === 'All' || lead.gymName === gymFilter;
 
-    return matchesSearch && matchesStatus && matchesProvider && matchesGym;
+    const matchesCity =
+      cityFilter === 'All' ||
+      (lead.gymCity && lead.gymCity.toLowerCase() === cityFilter.toLowerCase());
+
+    const matchesDate = (() => {
+      if (!fromDate && !tillDate) return true;
+
+      // Parse lead visit date or fallback to createdAt
+      const parseLeadDate = (dateStr?: string): number | null => {
+        if (!dateStr) return null;
+        const months: Record<string, number> = {
+          jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+          jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+        };
+        const parts = dateStr.trim().split(/\s+/);
+        if (parts.length >= 3) {
+          const day = parseInt(parts[0], 10);
+          const monthKey = parts[1].toLowerCase().slice(0, 3);
+          const year = parseInt(parts[2], 10);
+          if (!isNaN(day) && months[monthKey] !== undefined && !isNaN(year)) {
+            return new Date(year, months[monthKey], day, 12, 0, 0).getTime();
+          }
+        }
+        const fallback = Date.parse(dateStr);
+        return isNaN(fallback) ? null : fallback;
+      };
+
+      const parseInputDate = (str: string, endOfDay: boolean = false): number | null => {
+        if (!str) return null;
+        const parts = str.split('-');
+        if (parts.length === 3) {
+          const year = parseInt(parts[0], 10);
+          const month = parseInt(parts[1], 10) - 1;
+          const day = parseInt(parts[2], 10);
+          return new Date(
+            year,
+            month,
+            day,
+            endOfDay ? 23 : 0,
+            endOfDay ? 59 : 0,
+            endOfDay ? 59 : 0
+          ).getTime();
+        }
+        return null;
+      };
+
+      const leadTime = parseLeadDate(lead.visitDate || lead.createdAt);
+      if (!leadTime) return true;
+
+      if (fromDate) {
+        const fromTime = parseInputDate(fromDate, false);
+        if (fromTime && leadTime < fromTime) return false;
+      }
+
+      if (tillDate) {
+        const tillTime = parseInputDate(tillDate, true);
+        if (tillTime && leadTime > tillTime) return false;
+      }
+
+      return true;
+    })();
+
+    return matchesSearch && matchesStatus && matchesProvider && matchesGym && matchesCity && matchesDate;
   });
+
+  // Working CSV Export Functionality
+  const handleExportCSV = () => {
+    if (filteredLeads.length === 0) {
+      alert('No customer leads match the current filters to export.');
+      return;
+    }
+
+    const headers = [
+      'Customer Name',
+      'Current Mobile Number',
+      'Original Mobile Number (Before Edit)',
+      'Phone Edited',
+      'Customer Email',
+      'Gym Name',
+      'City',
+      'Provider Name',
+      'Visit Date',
+      'Time Slot',
+      'Status',
+      'Source',
+    ];
+
+    const rows = filteredLeads.map((lead) => {
+      const isEdited = !!(lead.editedPhone && lead.originalPhone && lead.originalPhone !== lead.editedPhone);
+      return [
+        lead.customerName,
+        lead.editedPhone || lead.customerPhone,
+        isEdited ? (lead.originalPhone || '') : '',
+        isEdited ? 'Yes' : 'No',
+        lead.customerEmail || '',
+        lead.gymName,
+        lead.gymCity || '',
+        lead.providerName,
+        lead.visitDate,
+        lead.time || '',
+        lead.status,
+        lead.source || 'Day Pass',
+      ].map((val) => `"${String(val).replace(/"/g, '""')}"`);
+    });
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const todayStr = new Date().toISOString().slice(0, 10);
+    link.setAttribute('href', url);
+    link.setAttribute('download', `customer_leads_${todayStr}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    setFeedback(`Successfully exported ${filteredLeads.length} customer leads to CSV!`);
+    setTimeout(() => setFeedback(null), 3500);
+  };
 
   return (
     <div className="space-y-5">
+      {/* Back Button */}
+      <div>
+        <button
+          onClick={() => navigate(-1)}
+          className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200/90 hover:bg-slate-50 text-xs font-bold text-slate-700 hover:text-[#00A389] transition-all cursor-pointer shadow-2xs group"
+        >
+          <ArrowLeft className="h-4 w-4 text-slate-400 group-hover:text-[#00A389] transition-colors" />
+          <span>Back</span>
+        </button>
+      </div>
+
       {/* Top Title & Spec Tag */}
       <div className="flex items-center justify-between">
         <div>
@@ -81,109 +250,245 @@ export default function CustomerLeads() {
       </div>
 
       {feedback && (
-        <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold rounded-xl flex items-center justify-between">
-          <span>{feedback}</span>
-          <button onClick={() => setFeedback(null)} className="text-emerald-700 font-bold ml-4">
-            ✕
+        <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold rounded-xl flex items-center justify-between animate-in fade-in duration-200">
+          <div className="flex items-center space-x-2">
+            <Check className="h-4 w-4 text-emerald-600" />
+            <span>{feedback}</span>
+          </div>
+          <button onClick={() => setFeedback(null)} className="text-emerald-700 hover:text-emerald-900 font-bold ml-4 cursor-pointer">
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
 
       {/* TOP FILTERS ROW (SA-006) */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-center">
-          {/* Date */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs space-y-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 items-end">
+          {/* 1. From Date */}
           <div>
-            <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Date</label>
-            <div className="flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700">
-              <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-              <span className="truncate">Today (15 Jul 2025)</span>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[10px] font-bold text-slate-400 uppercase">
+                From Date
+              </label>
+              {fromDate && (
+                <button
+                  type="button"
+                  onClick={() => setFromDate('')}
+                  className="text-[9px] text-[#00A389] hover:underline font-bold cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="relative">
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(e) => setFromDate(e.target.value)}
+                aria-label="From Date"
+                className={`w-full rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none cursor-pointer border transition-colors ${
+                  fromDate
+                    ? 'bg-teal-50 border-teal-300 text-[#00A389] font-bold shadow-2xs'
+                    : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300 focus:border-[#00A389]'
+                }`}
+              />
             </div>
           </div>
 
-          {/* City */}
+          {/* 2. Till Date */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[10px] font-bold text-slate-400 uppercase">
+                Till Date
+              </label>
+              {tillDate && (
+                <button
+                  type="button"
+                  onClick={() => setTillDate('')}
+                  className="text-[9px] text-[#00A389] hover:underline font-bold cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="relative">
+              <input
+                type="date"
+                value={tillDate}
+                onChange={(e) => setTillDate(e.target.value)}
+                aria-label="Till Date"
+                className={`w-full rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none cursor-pointer border transition-colors ${
+                  tillDate
+                    ? 'bg-teal-50 border-teal-300 text-[#00A389] font-bold shadow-2xs'
+                    : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300 focus:border-[#00A389]'
+                }`}
+              />
+            </div>
+          </div>
+
+          {/* 3. City */}
           <div>
             <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">City</label>
-            <select
-              value={cityFilter}
-              onChange={(e) => setCityFilter(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#00A389]"
-            >
-              <option value="All">All Cities</option>
-              <option value="Kochi">Kochi</option>
-              <option value="Thrissur">Thrissur</option>
-              <option value="Calicut">Calicut</option>
-              <option value="Trivandrum">Trivandrum</option>
-            </select>
+            <div className="relative">
+              <select
+                value={cityFilter}
+                onChange={(e) => setCityFilter(e.target.value)}
+                className={`w-full appearance-none rounded-lg px-2.5 pr-7 py-1.5 text-xs font-semibold focus:outline-none cursor-pointer border transition-colors ${
+                  cityFilter !== 'All'
+                    ? 'bg-teal-50 border-teal-300 text-[#00A389] font-bold'
+                    : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300 focus:border-[#00A389]'
+                }`}
+              >
+                <option value="All">All Cities</option>
+                {availableCities.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
 
-          {/* Provider */}
+          {/* 4. Provider */}
           <div>
             <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Provider</label>
-            <select
-              value={providerFilter}
-              onChange={(e) => setProviderFilter(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#00A389]"
-            >
-              <option value="All">All Providers</option>
-              <option value="ISMAIL">ISMAIL</option>
-              <option value="ABC Fitness">ABC Fitness</option>
-              <option value="Power Club">Power Club</option>
-            </select>
+            <div className="relative">
+              <select
+                value={providerFilter}
+                onChange={(e) => setProviderFilter(e.target.value)}
+                className={`w-full appearance-none rounded-lg px-2.5 pr-7 py-1.5 text-xs font-semibold focus:outline-none cursor-pointer border transition-colors ${
+                  providerFilter !== 'All'
+                    ? 'bg-teal-50 border-teal-300 text-[#00A389] font-bold'
+                    : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300 focus:border-[#00A389]'
+                }`}
+              >
+                <option value="All">All Providers</option>
+                {availableProviders.map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+              <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
 
-          {/* Gym */}
+          {/* 5. Gym */}
           <div>
             <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Gym</label>
-            <select
-              value={gymFilter}
-              onChange={(e) => setGymFilter(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#00A389]"
-            >
-              <option value="All">All Gyms</option>
-              <option value="Iron Fitness">Iron Fitness</option>
-              <option value="Power Fitness">Power Fitness</option>
-              <option value="Gold Gym">Gold Gym</option>
-              <option value="Muscle Factory">Muscle Factory</option>
-            </select>
+            <div className="relative">
+              <select
+                value={gymFilter}
+                onChange={(e) => setGymFilter(e.target.value)}
+                className={`w-full appearance-none rounded-lg px-2.5 pr-7 py-1.5 text-xs font-semibold focus:outline-none cursor-pointer border transition-colors ${
+                  gymFilter !== 'All'
+                    ? 'bg-teal-50 border-teal-300 text-[#00A389] font-bold'
+                    : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300 focus:border-[#00A389]'
+                }`}
+              >
+                <option value="All">All Gyms</option>
+                {availableGyms.map((g) => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </select>
+              <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
 
-          {/* Status */}
+          {/* 6. Status */}
           <div>
             <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Status</label>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#00A389]"
-            >
-              <option value="All">All</option>
-              <option value="New">New</option>
-              <option value="Viewed">Viewed</option>
-              <option value="Contacted">Contacted</option>
-              <option value="Closed">Closed</option>
-            </select>
+            <div className="relative">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className={`w-full appearance-none rounded-lg px-2.5 pr-7 py-1.5 text-xs font-semibold focus:outline-none cursor-pointer border transition-colors ${
+                  statusFilter !== 'All'
+                    ? 'bg-teal-50 border-teal-300 text-[#00A389] font-bold'
+                    : 'bg-slate-50 border border-slate-200 text-slate-700 hover:border-slate-300 focus:border-[#00A389]'
+                }`}
+              >
+                <option value="All">All</option>
+                <option value="New">New</option>
+                <option value="Viewed">Viewed</option>
+                <option value="Contacted">Contacted</option>
+                <option value="Closed">Closed</option>
+              </select>
+              <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
 
-          {/* Export Button */}
-          <div className="flex items-end">
+          {/* 7. Working Export Button */}
+          <div>
             <button
-              onClick={() => alert('Exporting customer leads to CSV/Excel...')}
-              className="w-full h-8 px-3 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center justify-center space-x-1.5 cursor-pointer shadow-xs"
+              onClick={handleExportCSV}
+              title="Download customer leads as CSV file"
+              className="w-full h-[33px] px-3 rounded-lg border border-slate-300 bg-white hover:bg-[#00A389] text-slate-700 hover:text-white hover:border-[#00A389] text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer shadow-xs transition-all active:scale-98"
             >
-              <Download className="h-3.5 w-3.5 text-slate-500" />
+              <Download className="h-3.5 w-3.5" />
               <span>Export</span>
             </button>
           </div>
         </div>
 
+        {/* Quick Date Presets Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-bold text-slate-400 uppercase mr-1 flex items-center space-x-1">
+              <Calendar className="w-3 h-3 text-slate-400" />
+              <span>Quick Range:</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => { setFromDate('2025-07-15'); setTillDate('2025-07-15'); }}
+              className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition-colors"
+            >
+              Today (15 Jul)
+            </button>
+            <button
+              type="button"
+              onClick={() => { setFromDate('2025-07-14'); setTillDate('2025-07-14'); }}
+              className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition-colors"
+            >
+              Yesterday (14 Jul)
+            </button>
+            <button
+              type="button"
+              onClick={() => { setFromDate('2025-07-08'); setTillDate('2025-07-15'); }}
+              className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition-colors"
+            >
+              Last 7 Days
+            </button>
+            <button
+              type="button"
+              onClick={() => { setFromDate('2025-07-01'); setTillDate('2025-07-31'); }}
+              className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition-colors"
+            >
+              This Month (Jul 2025)
+            </button>
+            {(fromDate || tillDate) && (
+              <button
+                type="button"
+                onClick={() => { setFromDate(''); setTillDate(''); }}
+                className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer transition-colors ml-1"
+              >
+                Clear Dates
+              </button>
+            )}
+          </div>
+
+          {(fromDate || tillDate) && (
+            <span className="text-[10px] font-bold text-[#00A389] bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+              Active Range: {fromDate || 'Start'} → {tillDate || 'End'}
+            </span>
+          )}
+        </div>
+
         {/* Search Input Row */}
         <div className="relative">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search customer or mobile..."
+            placeholder="Search customer, current or original mobile, gym or provider..."
             className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#00A389] focus:bg-white transition-all"
           />
         </div>

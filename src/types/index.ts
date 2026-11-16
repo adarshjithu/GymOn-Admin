@@ -72,6 +72,7 @@ export interface ProviderItem {
   businessName?: string;
   email: string;
   phone: string;
+  password?: string;
   gstNumber?: string;
   role: 'provider' | 'sub_provider' | 'admin';
   status: 'Active' | 'Pending' | 'Suspended' | 'Blocked';
@@ -84,6 +85,8 @@ export interface ProviderItem {
   registeredOn?: string;
   joinedAt?: string;
   lastLogin?: string;
+  blockReason?: string;
+  blockedAt?: string;
   createdAt?: string;
   updatedAt?: string;
   timeline?: {
@@ -102,6 +105,7 @@ export interface LeadItem {
   originalPhone?: string;
   editedPhone?: string;
   isPhoneEdited?: boolean;
+  phoneEditedBy?: string;
   phoneEditedAt?: string;
   customerEmail?: string;
   gymName: string;
@@ -127,6 +131,11 @@ export interface CustomerItem {
   id: string;
   name: string;
   phone: string;
+  originalPhone?: string;
+  editedPhone?: string;
+  isPhoneEdited?: boolean;
+  phoneEditedBy?: string; // 'provider' | 'customer' | 'admin'
+  phoneEditedAt?: string;
   email: string;
   enquiriesCount: number;
   lastEnquiry: string;
@@ -219,4 +228,53 @@ export interface DashboardStats {
     new: number;
   };
   recentPendingGyms?: GymItem[];
+}
+
+// ==================== BLOG MANAGEMENT ====================
+
+export type BlogStatus = 'draft' | 'published';
+
+export interface BlogSEO {
+  metaTitle?: string;
+  metaDescription?: string;
+  focusKeyword?: string;
+  canonicalUrl?: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  ogImage?: string;
+}
+
+export interface BlogItem {
+  id: string;
+  _id?: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  featuredImage: string;
+  featuredImageAlt?: string;
+  category: string;
+  author: string;
+  seo?: BlogSEO;
+  status: BlogStatus;
+  publishedAt?: string | null;
+  readingTimeMinutes?: number;
+  views?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface BlogListResponse {
+  blogs: BlogItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  counts: {
+    total: number;
+    published: number;
+    draft: number;
+  };
 }

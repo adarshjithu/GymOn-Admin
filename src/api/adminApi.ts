@@ -10,6 +10,7 @@ import {
   initialCrowdLevels,
   initialActivityLogs,
   initialGeneralSettings,
+  initialBlogs,
 } from '../data/mockData';
 import type {
   GymItem,
@@ -26,6 +27,9 @@ import type {
   MasterCrowdLevel,
   ActivityLogItem,
   GeneralSettings,
+  BlogItem,
+  BlogListResponse,
+  BlogStatus,
 } from '../types';
 import { API_BASE_URL } from './baseUrl';
 
@@ -66,7 +70,22 @@ let localLeads: LeadItem[] = (() => {
   return [...initialLeads];
 })();
 
-let localCustomers: CustomerItem[] = [...initialCustomers];
+let localCustomers: CustomerItem[] = (() => {
+  if (typeof window !== 'undefined') {
+    const saved = localStorage.getItem('gymon_admin_customers');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      } catch {
+        // Fallback
+      }
+    }
+  }
+  return [...initialCustomers];
+})();
 let localAdmins: AdminUserItem[] = (() => {
   if (typeof window !== 'undefined') {
     const saved = localStorage.getItem('gymon_admin_users');
@@ -92,12 +111,30 @@ let localGymTypes: MasterGymType[] = [...initialGymTypes];
 let localCrowdLevels: MasterCrowdLevel[] = [...initialCrowdLevels];
 let localActivityLogs: ActivityLogItem[] = [...initialActivityLogs];
 let localGeneralSettings: GeneralSettings = { ...initialGeneralSettings };
+let localBlogs: BlogItem[] = (() => {
+  if (typeof window !== 'undefined') {
+    const saved = localStorage.getItem('gymon_admin_blogs');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      } catch {
+        // Fallback
+      }
+    }
+  }
+  return [...initialBlogs];
+})();
 
 function persistLocalState() {
   localStorage.setItem('gymon_admin_gyms', JSON.stringify(localGyms));
   localStorage.setItem('gymon_admin_providers', JSON.stringify(localProviders));
   localStorage.setItem('gymon_admin_leads', JSON.stringify(localLeads));
+  localStorage.setItem('gymon_admin_customers', JSON.stringify(localCustomers));
   localStorage.setItem('gymon_admin_users', JSON.stringify(localAdmins));
+  localStorage.setItem('gymon_admin_blogs', JSON.stringify(localBlogs));
 }
 
 async function request<T>(
@@ -428,6 +465,50 @@ export const adminApi = {
     );
   },
 
+  createGym: async (data: Partial<GymItem>): Promise<GymItem> => {
+    return request<GymItem>(
+      '/admin/gyms',
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      },
+      () => {
+        const hexTimestamp = Math.floor(Date.now() / 1000).toString(16).padStart(8, '0');
+        const randomHex = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+        const mongoId = `${hexTimestamp}${randomHex}`;
+
+        const newGym: GymItem = {
+          id: mongoId,
+          _id: mongoId,
+          gymName: data.gymName || 'New Facility',
+          slug: (data.gymName || 'new-facility').toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          address: data.address || '',
+          city: data.city || 'Kochi',
+          phoneNumber: data.phoneNumber || '',
+          gymType: data.gymType || 'Unisex',
+          dayPassPrice: data.dayPassPrice || 150,
+          monthlyMembershipPrice: data.monthlyMembershipPrice || 2000,
+          status: 'Live',
+          isApproved: true,
+          isActive: true,
+          providerId: data.providerId,
+          providerName: data.providerName || 'Provider',
+          providerEmail: data.providerEmail,
+          providerPhone: data.providerPhone,
+          submittedOn: 'Just now',
+          approvedOn: 'Just now',
+          photos: data.photos || [
+            'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=1200&q=80',
+          ],
+          facilities: data.facilities || ['Parking', 'Locker', 'Shower', 'Wi-Fi', 'Cardio'],
+        };
+        localGyms.unshift(newGym);
+        persistLocalState();
+        return newGym;
+      }
+    );
+  },
+
   deleteGym: async (id: string): Promise<void> => {
     return request<void>(
       `/admin/gyms/${id}`,
@@ -555,11 +636,18 @@ export const adminApi = {
         body: JSON.stringify(data),
       },
       () => {
+        // Generate valid 24-character hexadecimal MongoDB ObjectId
+        const hexTimestamp = Math.floor(Date.now() / 1000).toString(16).padStart(8, '0');
+        const randomHex = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+        const mongoId = `${hexTimestamp}${randomHex}`;
+
         const newProvider: ProviderItem = {
-          id: `prov-${Date.now()}`,
+          id: mongoId,
+          _id: mongoId,
           name: data.name,
           email: data.email,
           phone: data.phone,
+          password: data.password,
           role: 'provider',
           status: 'Active',
           isActive: true,
@@ -567,8 +655,8 @@ export const adminApi = {
           approvedGymsCount: 0,
           pendingGymsCount: 0,
           subProvidersCount: 0,
-          createdAt: 'Just now',
-          updatedAt: 'Just now',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
         };
         localProviders.unshift(newProvider);
         persistLocalState();
@@ -706,9 +794,78 @@ export const adminApi = {
     );
   },
 
+  updateLeadPhone: async (
+    id: string,
+    newPhone: string,
+    editedBy: string = 'provider'
+  ): Promise<LeadItem> => {
+    return request<LeadItem>(
+      `/admin/leads/${id}/phone`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ phone: newPhone, editedBy }),
+      },
+      () => {
+        const index = localLeads.findIndex((l) => l.id === id || l._id === id);
+        if (index !== -1) {
+          const lead = localLeads[index]!;
+          const original = lead.originalPhone || lead.customerPhone;
+          const updated: LeadItem = {
+            ...lead,
+            originalPhone: original,
+            customerPhone: newPhone,
+            editedPhone: newPhone,
+            isPhoneEdited: true,
+            phoneEditedBy: editedBy,
+            phoneEditedAt: new Date().toLocaleString('en-IN', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          };
+          localLeads[index] = updated;
+          persistLocalState();
+          return updated;
+        }
+        throw new Error('Lead not found');
+      }
+    );
+  },
+
   // ==================== CUSTOMERS ====================
   getCustomers: async (): Promise<CustomerItem[]> => {
     return localCustomers;
+  },
+
+  updateCustomerPhone: async (
+    id: string,
+    newPhone: string,
+    editedBy: string = 'provider'
+  ): Promise<CustomerItem> => {
+    const idx = localCustomers.findIndex((c) => c.id === id);
+    if (idx === -1) throw new Error('Customer not found');
+    const cust = localCustomers[idx];
+    const original = cust.originalPhone || cust.phone;
+    const updated: CustomerItem = {
+      ...cust,
+      originalPhone: original,
+      phone: newPhone,
+      editedPhone: newPhone,
+      isPhoneEdited: true,
+      phoneEditedBy: editedBy,
+      phoneEditedAt: new Date().toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    };
+    localCustomers[idx] = updated;
+    persistLocalState();
+    return updated;
   },
 
   // ==================== ADMINS ====================
@@ -807,12 +964,22 @@ export const adminApi = {
     return adminApi.updateProvider(id, { isActive: true, status: 'Active' });
   },
 
-  blockProvider: async (id: string): Promise<ProviderItem> => {
-    return adminApi.updateProvider(id, { isActive: false, status: 'Blocked' });
+  blockProvider: async (id: string, reason?: string): Promise<ProviderItem> => {
+    return adminApi.updateProvider(id, {
+      isActive: false,
+      status: 'Blocked',
+      blockReason: reason || 'Blocked by administrator',
+      blockedAt: new Date().toISOString(),
+    });
   },
 
   unblockProvider: async (id: string): Promise<ProviderItem> => {
-    return adminApi.updateProvider(id, { isActive: true, status: 'Active' });
+    return adminApi.updateProvider(id, {
+      isActive: true,
+      status: 'Active',
+      blockReason: '',
+      blockedAt: '',
+    });
   },
 
   suspendProvider: async (id: string): Promise<ProviderItem> => {
@@ -923,5 +1090,243 @@ export const adminApi = {
   updateGeneralSettings: async (settings: Partial<GeneralSettings>): Promise<GeneralSettings> => {
     localGeneralSettings = { ...localGeneralSettings, ...settings };
     return localGeneralSettings;
+  },
+
+  // ==================== BLOG MANAGEMENT ====================
+
+  getBlogs: async (params?: {
+    search?: string;
+    category?: string;
+    status?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<BlogListResponse> => {
+    const page = params?.page || 1;
+    const limit = params?.limit || 10;
+    const search = (params?.search || '').trim();
+    const category = (params?.category || '').trim();
+    const status = (params?.status || '').trim();
+
+    const queryParts: string[] = [`page=${page}`, `limit=${limit}`];
+    if (search) queryParts.push(`search=${encodeURIComponent(search)}`);
+    if (category && category !== 'All') queryParts.push(`category=${encodeURIComponent(category)}`);
+    if (status && status !== 'All') queryParts.push(`status=${encodeURIComponent(status)}`);
+    const qs = queryParts.join('&');
+
+    return request<BlogListResponse>(
+      `/admin/blogs?${qs}`,
+      { method: 'GET' },
+      () => {
+        let filtered = [...localBlogs];
+        if (status && status !== 'All') {
+          filtered = filtered.filter((b) => b.status === status.toLowerCase());
+        }
+        if (category && category !== 'All') {
+          filtered = filtered.filter((b) => b.category === category);
+        }
+        if (search) {
+          const s = search.toLowerCase();
+          filtered = filtered.filter(
+            (b) =>
+              b.title.toLowerCase().includes(s) ||
+              b.excerpt.toLowerCase().includes(s) ||
+              b.author.toLowerCase().includes(s) ||
+              b.slug.toLowerCase().includes(s)
+          );
+        }
+
+        const total = filtered.length;
+        const totalPages = Math.ceil(total / limit) || 1;
+        const start = (page - 1) * limit;
+        const pageItems = filtered.slice(start, start + limit);
+
+        const publishedCount = localBlogs.filter((b) => b.status === 'published').length;
+        const draftCount = localBlogs.filter((b) => b.status === 'draft').length;
+
+        return {
+          blogs: pageItems,
+          pagination: {
+            page,
+            limit,
+            total,
+            totalPages,
+          },
+          counts: {
+            total: localBlogs.length,
+            published: publishedCount,
+            draft: draftCount,
+          },
+        };
+      }
+    );
+  },
+
+  getBlogById: async (id: string): Promise<BlogItem> => {
+    return request<BlogItem>(
+      `/admin/blogs/${id}`,
+      { method: 'GET' },
+      () => {
+        const item = localBlogs.find((b) => b.id === id || b._id === id);
+        if (item) return item;
+        throw new Error('Blog article not found');
+      }
+    );
+  },
+
+  createBlog: async (data: Partial<BlogItem>): Promise<BlogItem> => {
+    return request<BlogItem>(
+      '/admin/blogs',
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      },
+      () => {
+        const id = `blog-${Date.now()}`;
+        const cleanSlug =
+          (data.slug || data.title || 'new-blog')
+            .toLowerCase()
+            .trim()
+            .replace(/[^\w\s-]/g, '')
+            .replace(/[\s_-]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+
+        const newBlog: BlogItem = {
+          id,
+          _id: id,
+          title: data.title || 'Untitled Blog',
+          slug: cleanSlug,
+          excerpt: data.excerpt || '',
+          content: data.content || '',
+          featuredImage: data.featuredImage || '',
+          featuredImageAlt: data.featuredImageAlt || data.title || '',
+          category: data.category || 'Fitness & Wellness',
+          author: data.author || 'GYM ON Editorial',
+          seo: data.seo || {
+            metaTitle: data.title || '',
+            metaDescription: data.excerpt || '',
+            focusKeyword: '',
+            canonicalUrl: '',
+            ogTitle: data.title || '',
+            ogDescription: data.excerpt || '',
+            ogImage: data.featuredImage || '',
+          },
+          status: data.status || 'draft',
+          publishedAt: data.status === 'published' ? new Date().toISOString() : null,
+          readingTimeMinutes: Math.max(1, Math.ceil((data.content || '').split(/\s+/).length / 200)),
+          views: 0,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+
+        localBlogs.unshift(newBlog);
+        persistLocalState();
+        return newBlog;
+      }
+    );
+  },
+
+  updateBlog: async (id: string, data: Partial<BlogItem>): Promise<BlogItem> => {
+    return request<BlogItem>(
+      `/admin/blogs/${id}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      },
+      () => {
+        const idx = localBlogs.findIndex((b) => b.id === id || b._id === id);
+        if (idx === -1) throw new Error('Blog not found');
+
+        const existing = localBlogs[idx];
+        const isNowPublished = data.status === 'published';
+
+        const updated: BlogItem = {
+          ...existing,
+          ...data,
+          updatedAt: new Date().toISOString(),
+          publishedAt:
+            data.status !== undefined
+              ? isNowPublished
+                ? existing.publishedAt || new Date().toISOString()
+                : null
+              : existing.publishedAt,
+        };
+
+        localBlogs[idx] = updated;
+        persistLocalState();
+        return updated;
+      }
+    );
+  },
+
+  updateBlogStatus: async (id: string, status: BlogStatus): Promise<BlogItem> => {
+    return request<BlogItem>(
+      `/admin/blogs/${id}/status`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      },
+      () => {
+        const idx = localBlogs.findIndex((b) => b.id === id || b._id === id);
+        if (idx === -1) throw new Error('Blog not found');
+
+        const existing = localBlogs[idx];
+        const updated: BlogItem = {
+          ...existing,
+          status,
+          publishedAt: status === 'published' ? existing.publishedAt || new Date().toISOString() : null,
+          updatedAt: new Date().toISOString(),
+        };
+
+        localBlogs[idx] = updated;
+        persistLocalState();
+        return updated;
+      }
+    );
+  },
+
+  deleteBlog: async (id: string): Promise<void> => {
+    return request<void>(
+      `/admin/blogs/${id}`,
+      { method: 'DELETE' },
+      () => {
+        localBlogs = localBlogs.filter((b) => b.id !== id && b._id !== id);
+        persistLocalState();
+      }
+    );
+  },
+
+  uploadBlogImage: async (file: File): Promise<string> => {
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+
+      const token =
+        localStorage.getItem('gymon_admin_token') ||
+        localStorage.getItem('admin_access_token');
+      const authHeaders: Record<string, string> = token
+        ? { Authorization: `Bearer ${token}` }
+        : {};
+
+      const res = await fetch(`${API_BASE_URL}/admin/blogs/upload-image`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: authHeaders,
+        body: formData,
+      });
+
+      if (res.ok) {
+        const json = await res.json();
+        if (json.url) return json.url;
+      }
+    } catch {
+      // fallback to client-side data URL
+    }
+
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => reject(new Error('Failed to read image file'));
+      reader.readAsDataURL(file);
+    });
   },
 };

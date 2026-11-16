@@ -12,6 +12,8 @@ import CustomerLeads from './pages/CustomerLeads';
 import Customers from './pages/Customers';
 import MasterData from './pages/MasterData';
 import AdminUsers from './pages/AdminUsers';
+import Blogs from './pages/Blogs';
+import Analysis from './pages/Analysis';
 
 // Guard: Only Super Admin can access Admin Users management
 function ProtectedAdminUsersRoute() {
@@ -63,6 +65,9 @@ export default function App() {
             {/* 1. Dashboard page */}
             <Route path="/dashboard" element={<Dashboard />} />
 
+            {/* Analysis page */}
+            <Route path="/analysis" element={<Analysis />} />
+
             {/* 2. Gym Providers pages (SEPARATE) */}
             <Route path="/providers" element={<GymProviders />} />
             <Route path="/providers/:providerId" element={<GymProviders />} />
@@ -77,6 +82,9 @@ export default function App() {
 
             {/* 4. Customers page */}
             <Route path="/customers" element={<Customers />} />
+
+            {/* Blog Management page */}
+            <Route path="/blogs" element={<Blogs />} />
 
             {/* 5. Master Data pages with sub-routes */}
             <Route
