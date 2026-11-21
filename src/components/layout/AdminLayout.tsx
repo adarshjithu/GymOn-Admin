@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import Breadcrumbs from './Breadcrumbs';
 import { adminApi } from '../../api/adminApi';
 
 interface AdminLayoutProps {
@@ -12,7 +13,6 @@ export default function AdminLayout({ onLogout }: AdminLayoutProps) {
   const [isDesktopSidebarOpen, setIsDesktopSidebarOpen] = useState(true);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
-  const [selectedDate] = useState('15 Jul 2025');
 
   const refreshPendingCount = async () => {
     try {
@@ -59,13 +59,14 @@ export default function AdminLayout({ onLogout }: AdminLayoutProps) {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Dynamic Header */}
         <Header
-          selectedDate={selectedDate}
           onToggleSidebar={handleToggleSidebar}
         />
 
         {/* Dynamic Route Pages Rendered by React Router */}
         <main className="flex-1 p-3.5 sm:p-6 lg:p-8 bg-[#F8FAFC] overflow-y-auto">
-          <div className="max-w-7xl mx-auto space-y-6">
+          <div className="max-w-7xl mx-auto space-y-5">
+            {/* Breadcrumb Navigation in content top section */}
+            <Breadcrumbs />
             <Outlet context={{ refreshPendingCount }} />
           </div>
         </main>

@@ -227,9 +227,6 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
           {/* Header & Spec tag */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                SA-003 Providers & Gyms
-              </div>
               <h1 className="text-2xl font-black text-slate-900 tracking-tight">
                 Providers & Gyms
               </h1>
@@ -471,9 +468,6 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
               <ArrowLeft className="h-4 w-4" />
               <span>Back to Providers & Gyms</span>
             </button>
-            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              SA-004 Provider Details
-            </div>
           </div>
 
           {/* Top Info Cards Grid */}
@@ -669,23 +663,7 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
               <ArrowLeft className="h-4 w-4" />
               <span>Back to {selectedProvider ? 'Provider Details' : 'Providers & Gyms'}</span>
             </button>
-            <div className="flex items-center space-x-2">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                SA-005 Gym Details
-              </span>
-              <button
-                onClick={() => alert(`Previewing ${selectedGym.gymName} in public customer view`)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Preview Customer Page
-              </button>
-              <button
-                onClick={() => alert('Gym edit dialog')}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Edit
-              </button>
-            </div>
+            {/* Action buttons removed per design specifications */}
           </div>
 
           {/* Top Gym Header Card */}

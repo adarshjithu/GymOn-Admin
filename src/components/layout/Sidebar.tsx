@@ -162,14 +162,18 @@ export default function Sidebar({
             <div className="flex items-center justify-between flex-1 min-w-0">
               <span className="truncate">Gyms</span>
               {pendingApprovalsCount > 0 && (
-                <span className="ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 text-slate-950">
+                <span className={`ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  isGymsActive ? 'bg-white text-[#00A389]' : 'bg-slate-700 text-slate-200'
+                }`}>
                   {pendingApprovalsCount}
                 </span>
               )}
             </div>
           ) : (
             pendingApprovalsCount > 0 && (
-              <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-amber-500" />
+              <span className={`absolute top-2 right-2 h-2 w-2 rounded-full ${
+                isGymsActive ? 'bg-white' : 'bg-[#00A389]'
+              }`} />
             )
           )}
         </NavLink>

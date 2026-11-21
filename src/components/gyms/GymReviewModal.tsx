@@ -40,6 +40,7 @@ export default function GymReviewModal({
   const [editDayPass, setEditDayPass] = useState('');
   const [editMonthly, setEditMonthly] = useState('');
   const [editThreeMonth, setEditThreeMonth] = useState('');
+  const [changeReason, setChangeReason] = useState('');
   const [isSavingPrice, setIsSavingPrice] = useState(false);
 
   if (!isOpen || !gym) return null;
@@ -80,6 +81,7 @@ export default function GymReviewModal({
     setEditDayPass(String(gym.dayPassPrice || 0));
     setEditMonthly(String(gym.monthlyMembershipPrice || ''));
     setEditThreeMonth(String(gym.threeMonthMembershipPrice || ''));
+    setChangeReason('');
     setIsEditingPrice(true);
   };
 
@@ -91,6 +93,7 @@ export default function GymReviewModal({
         dayPassPrice: Number(editDayPass) || 0,
         monthlyMembershipPrice: editMonthly ? Number(editMonthly) : undefined,
         threeMonthMembershipPrice: editThreeMonth ? Number(editThreeMonth) : undefined,
+        changeReason: changeReason.trim() || 'Admin pricing update',
       });
       setIsEditingPrice(false);
     } finally {
@@ -100,7 +103,7 @@ export default function GymReviewModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl max-w-4xl w-full max-h-[94vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto">
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[94vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto">
         {/* Modal Top Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
           <div className="flex items-center space-x-3">
@@ -275,6 +278,10 @@ export default function GymReviewModal({
 
             {isEditingPrice ? (
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+                <div className="bg-teal-50/70 border border-teal-200/80 rounded-xl p-3 text-[11px] text-teal-900 leading-relaxed">
+                  <span className="font-bold text-[#00A389]">Historical Pricing Active: </span>
+                  When adjusting rates, previous rates are archived with their active date range (<code className="font-semibold">effectiveTo: today</code>). Past customer leads and historical analytics will retain their accurate booking price.
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="text-[11px] font-bold text-slate-700 block mb-1">
@@ -310,17 +317,29 @@ export default function GymReviewModal({
                     />
                   </div>
                 </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-700 block mb-1">
+                    Reason for Price Change (Optional - Logged in Price History)
+                  </label>
+                  <input
+                    type="text"
+                    value={changeReason}
+                    onChange={(e) => setChangeReason(e.target.value)}
+                    placeholder="e.g. Seasonal promotion, facility upgrade revision..."
+                    className="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-[#00A389]"
+                  />
+                </div>
                 <div className="flex justify-end space-x-2">
                   <button
                     onClick={() => setIsEditingPrice(false)}
-                    className="px-3 py-1 text-xs font-semibold text-slate-600 hover:text-slate-800"
+                    className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-800 hover:bg-slate-200/50 transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     disabled={isSavingPrice}
                     onClick={handleSavePrices}
-                    className="px-4 py-1.5 rounded-lg bg-[#00A389] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                    className="px-4 py-1.5 rounded-xl bg-[#00A389] text-white text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
                   >
                     {isSavingPrice ? 'Saving...' : 'Save Changes'}
                   </button>
@@ -528,7 +547,7 @@ export default function GymReviewModal({
           <div className="flex items-center space-x-3">
             <button
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 cursor-pointer transition-colors"
             >
               Close
             </button>

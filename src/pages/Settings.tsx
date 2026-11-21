@@ -79,12 +79,9 @@ export default function Settings({ initialTab = 'general' }: SettingsProps) {
 
   return (
     <div className="space-y-5">
-      {/* Top Header & Spec Tag */}
+      {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-            {activeTab === 'general' ? 'SA-010 Settings (General)' : 'SA-010b Activity Log'}
-          </div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">
             Settings & System
           </h1>

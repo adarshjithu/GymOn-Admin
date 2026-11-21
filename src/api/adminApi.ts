@@ -21,6 +21,7 @@ import type {
   DashboardStats,
   GymStatus,
   LeadStatus,
+  IPriceHistoryRecord,
   MasterCity,
   MasterFacility,
   MasterGymType,
@@ -206,7 +207,7 @@ export const adminApi = {
           draftGyms: draftGyms || 15,
           todaysLeads: localLeads.length || 42,
           leadsDelta: '+12 vs yesterday',
-          pendingApprovals: pendingGyms || 8,
+          pendingApprovals: pendingGyms,
           recentProviders: localProviders.slice(0, 5),
           recentLeads: localLeads.slice(0, 5),
           gyms: {
@@ -233,7 +234,7 @@ export const adminApi = {
 
     const gymsTotal = res?.gyms?.total ?? res?.totalGyms ?? 210;
     const gymsApproved = res?.gyms?.approved ?? res?.liveGyms ?? 195;
-    const gymsPending = res?.gyms?.pending ?? res?.pendingApprovals ?? 8;
+    const gymsPending = res?.gyms?.pending ?? res?.pendingApprovals ?? 0;
     const gymsDraft = res?.gyms?.draft ?? res?.draftGyms ?? 15;
     const gymsRejected = res?.gyms?.rejected ?? 0;
 
@@ -451,9 +452,39 @@ export const adminApi = {
           (g) => g.id === id || g._id === id || g.slug === id
         );
         if (index !== -1) {
+          const currentGym = localGyms[index]!;
+          // If price changed in mock, also update priceHistory
+          const history = [...(currentGym.priceHistory || [])];
+          const nowStr = new Date().toISOString();
+
+          if (payload.dayPassPrice !== undefined && payload.dayPassPrice !== currentGym.dayPassPrice) {
+            history.forEach(h => { if (h.planType === 'DAY_PASS' && !h.effectiveTo) h.effectiveTo = nowStr; });
+            history.unshift({
+              planType: 'DAY_PASS',
+              price: payload.dayPassPrice,
+              effectiveFrom: nowStr,
+              effectiveTo: null,
+              changedByRole: 'ADMIN',
+              changeReason: 'Admin tariff update',
+            });
+          }
+
+          if (payload.monthlyMembershipPrice !== undefined && payload.monthlyMembershipPrice !== currentGym.monthlyMembershipPrice) {
+            history.forEach(h => { if (h.planType === 'MONTHLY_1' && !h.effectiveTo) h.effectiveTo = nowStr; });
+            history.unshift({
+              planType: 'MONTHLY_1',
+              price: payload.monthlyMembershipPrice,
+              effectiveFrom: nowStr,
+              effectiveTo: null,
+              changedByRole: 'ADMIN',
+              changeReason: 'Admin tariff update',
+            });
+          }
+
           const updated: GymItem = {
-            ...localGyms[index]!,
+            ...currentGym,
             ...payload,
+            priceHistory: history,
             updatedAt: 'Just now',
           };
           localGyms[index] = updated;
@@ -461,6 +492,66 @@ export const adminApi = {
           return updated;
         }
         throw new Error('Gym not found');
+      }
+    );
+  },
+
+  getGymPriceHistory: async (id: string): Promise<{
+    gymId: string;
+    gymName: string;
+    currentPrices: {
+      dayPassPrice: number;
+      monthlyMembershipPrice?: number;
+      threeMonthMembershipPrice?: number;
+    };
+    history: IPriceHistoryRecord[];
+  }> => {
+    return request(
+      `/admin/gyms/${id}/price-history`,
+      { method: 'GET' },
+      () => {
+        const gym = localGyms.find((g) => g.id === id || g._id === id || g.slug === id);
+        if (!gym) throw new Error('Gym not found');
+
+        const history: IPriceHistoryRecord[] = (gym.priceHistory && gym.priceHistory.length > 0)
+          ? gym.priceHistory
+          : [
+            {
+              planType: 'DAY_PASS',
+              price: gym.dayPassPrice,
+              effectiveFrom: '2025-01-01T00:00:00.000Z',
+              effectiveTo: null,
+              changedByRole: 'SYSTEM',
+              changeReason: 'Initial baseline tariff',
+            },
+            {
+              planType: 'MONTHLY_1',
+              price: gym.monthlyMembershipPrice || 2000,
+              effectiveFrom: '2025-01-01T00:00:00.000Z',
+              effectiveTo: null,
+              changedByRole: 'SYSTEM',
+              changeReason: 'Initial baseline tariff',
+            },
+            {
+              planType: 'MONTHLY_3',
+              price: gym.threeMonthMembershipPrice || 5400,
+              effectiveFrom: '2025-01-01T00:00:00.000Z',
+              effectiveTo: null,
+              changedByRole: 'SYSTEM',
+              changeReason: 'Initial baseline tariff',
+            },
+          ];
+
+        return {
+          gymId: gym.id || gym._id || '',
+          gymName: gym.gymName,
+          currentPrices: {
+            dayPassPrice: gym.dayPassPrice,
+            monthlyMembershipPrice: gym.monthlyMembershipPrice,
+            threeMonthMembershipPrice: gym.threeMonthMembershipPrice,
+          },
+          history,
+        };
       }
     );
   },
@@ -593,15 +684,17 @@ export const adminApi = {
       { method: 'GET' },
       () => {
         const provider = localProviders.find(
-          (p) => p.id === id || p._id === id
+          (p) => p.id === id || p._id === id || p.providerId === id
         );
         if (!provider) throw new Error('Provider not found');
 
         const gyms = localGyms.filter(
           (g) =>
             g.providerId === id ||
+            g.providerId === provider.providerId ||
             (g as any).provider?.id === id ||
             (g as any).provider?._id === id ||
+            (g as any).provider?.providerId === provider.providerId ||
             g.providerName === provider.name
         );
 
@@ -616,6 +709,7 @@ export const adminApi = {
     return {
       ...(res || {}),
       id: res?.id || res?._id?.toString() || id,
+      providerId: res?.providerId,
       isActive: isAct,
       status: res?.status || (isAct ? 'Active' : 'Blocked'),
       registeredOn: res?.registeredOn || res?.createdAt,
@@ -641,9 +735,21 @@ export const adminApi = {
         const randomHex = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
         const mongoId = `${hexTimestamp}${randomHex}`;
 
+        // Compute sequential Provider ID in GYMON-PROID00001 format
+        let maxSeq = 0;
+        localProviders.forEach((p) => {
+          if (p.providerId && p.providerId.startsWith('GYMON-PROID')) {
+            const num = parseInt(p.providerId.replace('GYMON-PROID', ''), 10);
+            if (!isNaN(num) && num > maxSeq) maxSeq = num;
+          }
+        });
+        const nextSeq = Math.max(maxSeq + 1, 1);
+        const assignedProviderId = `GYMON-PROID${String(nextSeq).padStart(5, '0')}`;
+
         const newProvider: ProviderItem = {
           id: mongoId,
           _id: mongoId,
+          providerId: assignedProviderId,
           name: data.name,
           email: data.email,
           phone: data.phone,
@@ -669,6 +775,8 @@ export const adminApi = {
     id: string,
     data: Partial<ProviderItem>
   ): Promise<ProviderItem> => {
+    // Disallow mutating providerId
+    delete (data as any).providerId;
     const res: any = await request<ProviderItem>(
       `/admin/providers/${id}`,
       {

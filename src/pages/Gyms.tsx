@@ -26,13 +26,16 @@ import {
   Tag,
   DollarSign,
   ChevronRight,
+  TrendingUp,
   Filter,
   X,
   Users,
   Phone,
   Mail,
+  History,
+  ShieldCheck,
 } from 'lucide-react';
-import type { GymItem, MasterCity, LeadItem } from '../types';
+import type { GymItem, MasterCity, LeadItem, IPriceHistoryRecord } from '../types';
 import { adminApi } from '../api/adminApi';
 import GymReviewModal from '../components/gyms/GymReviewModal';
 
@@ -56,18 +59,17 @@ export default function Gyms() {
   const [selectedCityFilter, setSelectedCityFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'recently' | 'price-asc' | 'price-desc' | 'name'>('recently');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
-  
+
   // Modal review state
   const [selectedGymForModal, setSelectedGymForModal] = useState<GymItem | null>(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState<boolean>(false);
+  const [isPriceHistoryModalOpen, setIsPriceHistoryModalOpen] = useState<boolean>(false);
 
   // Active photo lightbox/preview
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
 
-  // Gym Details Analytics & Modals State
+  // Gym Details Analytics State
   const [gymAnalyticsPeriod, setGymAnalyticsPeriod] = useState<'monthly' | 'yearly'>('monthly');
-  const [isGymLeadsModalOpen, setIsGymLeadsModalOpen] = useState<boolean>(false);
-  const [isGymRevenueModalOpen, setIsGymRevenueModalOpen] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const [feedbackBanner, setFeedbackBanner] = useState<{
@@ -311,7 +313,7 @@ export default function Gyms() {
     if (!detailGym) {
       return (
         <div className="bg-white border border-slate-200 rounded-2xl p-16 text-center space-y-4">
-          <div className="h-14 w-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+          <div className="h-14 w-14 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
             <Building2 className="h-7 w-7" />
           </div>
           <h3 className="text-lg font-black text-slate-800">Gym Not Found</h3>
@@ -336,10 +338,10 @@ export default function Gyms() {
       detailGym.photos && detailGym.photos.length > 0
         ? detailGym.photos
         : [
-            'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=600&q=80',
-            'https://images.unsplash.com/photo-1540497077202-7c8a3999166f?auto=format&fit=crop&w=600&q=80',
-            'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=600&q=80',
-          ];
+          'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=600&q=80',
+          'https://images.unsplash.com/photo-1540497077202-7c8a3999166f?auto=format&fit=crop&w=600&q=80',
+          'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?auto=format&fit=crop&w=600&q=80',
+        ];
 
     return (
       <div className="space-y-6">
@@ -364,23 +366,21 @@ export default function Gyms() {
           )}
 
           <div className="flex items-center space-x-2">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider hidden sm:inline-block">
-              SA-005 Gym Details
-            </span>
             <button
-              onClick={() => alert(`Public preview of ${detailGym.gymName} in customer app`)}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer shadow-2xs"
+              onClick={() => navigate(`/gyms/${detailGym._id || detailGym.id}/analysis`)}
+              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+              title={`View performance & revenue analytics for ${detailGym.gymName}`}
             >
-              Preview Customer Page
+              <TrendingUp className="w-3.5 h-3.5 text-slate-500" />
+              <span>Analysis page</span>
             </button>
             <button
-              onClick={() => {
-                setSelectedGymForModal(detailGym);
-                setIsReviewModalOpen(true);
-              }}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer shadow-2xs"
+              onClick={() => navigate(`/gyms/${detailGym._id || detailGym.id}/leads`)}
+              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#00A389] border border-teal-200/90 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+              title={`View verified leads exclusively for ${detailGym.gymName}`}
             >
-              Edit
+              <Users className="w-3.5 h-3.5 text-[#00A389]" />
+              <span>View leads</span>
             </button>
           </div>
         </div>
@@ -388,13 +388,12 @@ export default function Gyms() {
         {/* Feedback Alert Banner */}
         {feedbackBanner && (
           <div
-            className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between shadow-xs transition-all ${
-              feedbackBanner.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : feedbackBanner.type === 'error'
+            className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between shadow-xs transition-all ${feedbackBanner.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : feedbackBanner.type === 'error'
                 ? 'bg-rose-50 border-rose-200 text-rose-800'
                 : 'bg-blue-50 border-blue-200 text-blue-800'
-            }`}
+              }`}
           >
             <div className="flex items-center space-x-2">
               {feedbackBanner.type === 'success' ? (
@@ -423,15 +422,14 @@ export default function Gyms() {
                   {detailGym.gymName}
                 </h1>
                 <span
-                  className={`px-3 py-0.5 rounded-full text-xs font-bold border ${
-                    isLive
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                      : isPending
-                      ? 'bg-amber-50 text-amber-700 border-amber-300 animate-pulse'
+                  className={`px-3 py-0.5 rounded-full text-xs font-bold border ${isLive
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                    : isPending
+                      ? 'bg-slate-100 text-slate-700 border-slate-200'
                       : detailGym.status === 'Draft' || detailGym.status === 'DRAFT'
-                      ? 'bg-slate-100 text-slate-600 border-slate-200'
-                      : 'bg-rose-50 text-rose-700 border-rose-300'
-                  }`}
+                        ? 'bg-slate-100 text-slate-600 border-slate-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-300'
+                    }`}
                 >
                   {isLive ? 'Live' : isPending ? 'Pending Review' : detailGym.status}
                 </span>
@@ -507,21 +505,19 @@ export default function Gyms() {
                 <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                   <button
                     onClick={() => setGymAnalyticsPeriod('monthly')}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
-                      gymAnalyticsPeriod === 'monthly'
-                        ? 'bg-white text-[#00A389] shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${gymAnalyticsPeriod === 'monthly'
+                      ? 'bg-white text-[#00A389] shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                      }`}
                   >
                     Monthly
                   </button>
                   <button
                     onClick={() => setGymAnalyticsPeriod('yearly')}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
-                      gymAnalyticsPeriod === 'yearly'
-                        ? 'bg-white text-[#00A389] shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${gymAnalyticsPeriod === 'yearly'
+                      ? 'bg-white text-[#00A389] shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                      }`}
                   >
                     Yearly
                   </button>
@@ -530,8 +526,11 @@ export default function Gyms() {
 
               {/* Tile 1: Leads Tile */}
               <div
-                onClick={() => setIsGymLeadsModalOpen(true)}
+                onClick={() =>
+                  navigate(`/gyms/${detailGym._id || detailGym.id}/leads`)
+                }
                 className="bg-slate-50 hover:bg-teal-50/40 rounded-2xl p-3 border border-slate-200/90 hover:border-[#00A389]/60 cursor-pointer transition-all shadow-2xs group"
+                title="Open dedicated leads page for this gym"
               >
                 <div className="flex items-center justify-between pb-1 border-b border-slate-200/60">
                   <span className="px-2 py-0.5 rounded-md bg-teal-100 text-[#00A389] text-[10px] font-black uppercase tracking-wider">
@@ -551,14 +550,17 @@ export default function Gyms() {
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1 leading-tight">
-                  Details of all leads with monthly & yearly filtering option
+                  Click to open dedicated Customer Leads list
                 </p>
               </div>
 
               {/* Tile 2: Revenue Tile */}
               <div
-                onClick={() => setIsGymRevenueModalOpen(true)}
+                onClick={() =>
+                  navigate(`/gyms/${detailGym._id || detailGym.id}/analysis`)
+                }
                 className="bg-slate-50 hover:bg-emerald-50/40 rounded-2xl p-3 border border-slate-200/90 hover:border-emerald-500/60 cursor-pointer transition-all shadow-2xs group"
+                title="Open dedicated analysis page for this gym"
               >
                 <div className="flex items-center justify-between pb-1 border-b border-slate-200/60">
                   <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider">
@@ -581,7 +583,7 @@ export default function Gyms() {
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1 leading-tight">
-                  Details of revenue generated with monthly & yearly filtering option
+                  Click to open dedicated Gym Analysis page
                 </p>
               </div>
             </div>
@@ -646,6 +648,22 @@ export default function Gyms() {
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-50">
+                <span className="text-slate-400 font-medium">3-Month Plan</span>
+                <span className="font-black text-teal-700 text-sm">
+                  ₹{detailGym.threeMonthMembershipPrice || 5500}
+                </span>
+              </div>
+              <div className="py-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPriceHistoryModalOpen(true)}
+                  className="w-full py-2 px-3 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#00A389] border border-teal-200 text-xs font-bold transition-all cursor-pointer shadow-2xs flex items-center justify-center space-x-1.5"
+                >
+                  <History className="w-3.5 h-3.5 text-[#00A389]" />
+                  <span>View Price History & Date Ranges</span>
+                </button>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-50">
                 <span className="text-slate-400 font-medium">Opening Hours</span>
                 <span className="font-bold text-slate-800">
                   {typeof detailGym.openingHours === 'string'
@@ -677,15 +695,15 @@ export default function Gyms() {
                 {(detailGym.facilities && detailGym.facilities.length > 0
                   ? detailGym.facilities
                   : [
-                      'Parking',
-                      'Locker',
-                      'Shower',
-                      'Air Conditioning',
-                      'Wi-Fi',
-                      'Cardio',
-                      'Personal Trainer',
-                      'Steam Bath',
-                    ]
+                    'Parking',
+                    'Locker',
+                    'Shower',
+                    'Air Conditioning',
+                    'Wi-Fi',
+                    'Cardio',
+                    'Personal Trainer',
+                    'Steam Bath',
+                  ]
                 ).map((fac, idx) => (
                   <span
                     key={idx}
@@ -880,279 +898,206 @@ export default function Gyms() {
           onUpdateGym={handleUpdateGym}
         />
 
-        {/* 1. GYM LEADS MODAL (with Monthly & Yearly Filtering) */}
-        {isGymLeadsModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
-            <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-              {/* Modal Header */}
-              <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <span className="p-1 rounded-lg bg-teal-50 text-[#00A389]">
-                      <Users className="w-4 h-4" />
-                    </span>
-                    <h3 className="text-base font-black text-slate-900 tracking-tight">
-                      Leads for {detailGym.gymName}
-                    </h3>
+        {/* Price History & Date Ranges Modal */}
+        {isPriceHistoryModalOpen && detailGym && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
+            <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-auto">
+              {/* Header */}
+              <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
+                <div className="flex items-center space-x-3">
+                  <div className="h-10 w-10 rounded-2xl bg-teal-50 border border-teal-100 text-[#00A389] flex items-center justify-center shrink-0">
+                    <History className="h-5 w-5" />
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Details of all customer leads with monthly & yearly filtering option
-                  </p>
+                  <div>
+                    <h3 className="text-base font-black text-slate-900 tracking-tight">
+                      Price History & Tariff Date Ranges
+                    </h3>
+                    <p className="text-xs text-slate-500 font-medium mt-0.5">
+                      {detailGym.gymName} • Complete record of old and active pricing
+                    </p>
+                  </div>
                 </div>
-
                 <button
-                  onClick={() => setIsGymLeadsModalOpen(false)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                  onClick={() => setIsPriceHistoryModalOpen(false)}
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="h-5 w-5" />
                 </button>
               </div>
 
-              {/* Filter Controls & Summary Cards */}
-              <div className="p-6 space-y-4">
-                <div className="flex items-center justify-between bg-slate-50 p-2 rounded-2xl border border-slate-100">
-                  <span className="text-xs font-bold text-slate-600 px-2">Filter Period</span>
-                  <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-200 shadow-2xs">
-                    <button
-                      onClick={() => setGymAnalyticsPeriod('monthly')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        gymAnalyticsPeriod === 'monthly'
-                          ? 'bg-[#00A389] text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Monthly (Current Month)
-                    </button>
-                    <button
-                      onClick={() => setGymAnalyticsPeriod('yearly')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        gymAnalyticsPeriod === 'yearly'
-                          ? 'bg-[#00A389] text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Yearly (2025)
-                    </button>
+              {/* Modal Body */}
+              <div className="p-6 space-y-6 overflow-y-auto">
+                {/* Active Prices Overview */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="p-4 rounded-2xl border border-slate-200/80 bg-slate-50/60">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                      Day Pass (Current)
+                    </span>
+                    <span className="text-2xl font-black text-slate-900 mt-1 block">
+                      ₹{detailGym.dayPassPrice}
+                    </span>
+                    <span className="text-[11px] text-[#00A389] font-bold">Active Tariff</span>
+                  </div>
+
+                  <div className="p-4 rounded-2xl border border-slate-200/80 bg-slate-50/60">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                      1 Month (Current)
+                    </span>
+                    <span className="text-2xl font-black text-slate-900 mt-1 block">
+                      ₹{detailGym.monthlyMembershipPrice || 2000}
+                    </span>
+                    <span className="text-[11px] text-[#00A389] font-bold">Active Tariff</span>
+                  </div>
+
+                  <div className="p-4 rounded-2xl border border-slate-200/80 bg-slate-50/60">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                      3 Months (Current)
+                    </span>
+                    <span className="text-2xl font-black text-teal-700 mt-1 block">
+                      ₹{detailGym.threeMonthMembershipPrice || 5500}
+                    </span>
+                    <span className="text-[11px] text-[#00A389] font-bold">Active Tariff</span>
                   </div>
                 </div>
 
-                {/* Metric Summary Cards */}
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="p-3 bg-teal-50/70 border border-teal-200/80 rounded-2xl text-center">
-                    <span className="text-[10px] font-bold text-[#00A389] uppercase tracking-wider block">
-                      Total Leads
+                {/* Audit Table */}
+                <div className="border border-slate-200/80 rounded-2xl overflow-hidden shadow-2xs">
+                  <div className="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800">
+                      Chronological Pricing Log
                     </span>
-                    <span className="text-xl font-black text-slate-900 mt-0.5 block">
-                      {gymAnalyticsPeriod === 'monthly' ? gymLeadsCount : gymLeadsCount * 12}
-                    </span>
-                  </div>
-                  <div className="p-3 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl text-center">
-                    <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">
-                      Converted
-                    </span>
-                    <span className="text-xl font-black text-emerald-800 mt-0.5 block">
-                      {gymAnalyticsPeriod === 'monthly' ? gymConvertedCount : gymConvertedCount * 12}
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      Tracks historical price windows used in analytics
                     </span>
                   </div>
-                  <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-2xl text-center">
-                    <span className="text-[10px] font-bold text-blue-700 uppercase tracking-wider block">
-                      Conversion Rate
-                    </span>
-                    <span className="text-xl font-black text-blue-800 mt-0.5 block">
-                      65%
-                    </span>
-                  </div>
-                </div>
 
-                {/* Leads Listing Table */}
-                <div className="border border-slate-200/80 rounded-2xl overflow-hidden">
-                  <div className="max-h-60 overflow-y-auto">
+                  <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-extrabold sticky top-0 border-b border-slate-100">
-                        <tr>
-                          <th className="py-2.5 px-4">Customer</th>
-                          <th className="py-2.5 px-4">Contact</th>
-                          <th className="py-2.5 px-4">Visit Date</th>
-                          <th className="py-2.5 px-4 text-right">Status</th>
+                      <thead>
+                        <tr className="border-b border-slate-100 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider bg-white">
+                          <th className="py-3 px-4">Plan Type</th>
+                          <th className="py-3 px-4">Price</th>
+                          <th className="py-3 px-4">Date Range (Active Window)</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4">Changed By</th>
+                          <th className="py-3 px-4">Reason / Notes</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {gymLeadsList.map((lead, idx) => (
-                          <tr key={lead.id || idx} className="hover:bg-slate-50/70 transition-colors">
-                            <td className="py-2.5 px-4 font-bold text-slate-800">
-                              {lead.customerName}
-                            </td>
-                            <td className="py-2.5 px-4 text-slate-600 font-medium">
-                              <div className="flex items-center space-x-1">
-                                <Phone className="h-3 w-3 text-slate-400" />
-                                <span>{lead.customerPhone}</span>
-                              </div>
-                              {lead.customerEmail && (
-                                <div className="flex items-center space-x-1 text-[11px] text-slate-400 mt-0.5">
-                                  <Mail className="h-2.5 w-2.5 text-slate-400" />
-                                  <span>{lead.customerEmail}</span>
+                      <tbody className="divide-y divide-slate-100 font-medium">
+                        {((detailGym.priceHistory && detailGym.priceHistory.length > 0)
+                          ? detailGym.priceHistory
+                          : [
+                              {
+                                planType: 'DAY_PASS' as const,
+                                price: detailGym.dayPassPrice,
+                                effectiveFrom: detailGym.createdAt || '2025-01-01',
+                                effectiveTo: null,
+                                changedByRole: 'SYSTEM' as const,
+                                changeReason: 'Initial baseline tariff',
+                              },
+                              {
+                                planType: 'MONTHLY_1' as const,
+                                price: detailGym.monthlyMembershipPrice || 2000,
+                                effectiveFrom: detailGym.createdAt || '2025-01-01',
+                                effectiveTo: null,
+                                changedByRole: 'SYSTEM' as const,
+                                changeReason: 'Initial baseline tariff',
+                              },
+                              {
+                                planType: 'MONTHLY_3' as const,
+                                price: detailGym.threeMonthMembershipPrice || 5500,
+                                effectiveFrom: detailGym.createdAt || '2025-01-01',
+                                effectiveTo: null,
+                                changedByRole: 'SYSTEM' as const,
+                                changeReason: 'Initial baseline tariff',
+                              },
+                            ]
+                        ).map((record, rIdx) => {
+                          const isActive = !record.effectiveTo;
+                          const fromDateStr = record.effectiveFrom
+                            ? new Date(record.effectiveFrom).toLocaleDateString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : 'Launch';
+                          const toDateStr = record.effectiveTo
+                            ? new Date(record.effectiveTo).toLocaleDateString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : 'Present';
+
+                          return (
+                            <tr key={rIdx} className="hover:bg-slate-50/70 transition-colors">
+                              <td className="py-3.5 px-4 font-bold text-slate-900">
+                                {record.planType === 'DAY_PASS'
+                                  ? 'Day Pass'
+                                  : record.planType === 'MONTHLY_1'
+                                  ? '1 Month Membership'
+                                  : record.planType === 'MONTHLY_3'
+                                  ? '3 Month Membership'
+                                  : record.planType}
+                              </td>
+                              <td className="py-3.5 px-4 font-black text-slate-900 text-sm">
+                                ₹{record.price}
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <div className="text-slate-800 font-semibold">
+                                  {fromDateStr} &rarr; {toDateStr}
                                 </div>
-                              )}
-                            </td>
-                            <td className="py-2.5 px-4 text-slate-500">
-                              {lead.visitDate} {lead.time ? `• ${lead.time}` : ''}
-                            </td>
-                            <td className="py-2.5 px-4 text-right">
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                  lead.status === 'Closed' || lead.status === 'CLOSED'
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : lead.status === 'Contacted' || lead.status === 'CONTACTED'
-                                    ? 'bg-blue-50 text-blue-700 border-blue-200'
-                                    : 'bg-amber-50 text-amber-700 border-amber-200'
-                                }`}
-                              >
-                                {lead.status}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
+                              </td>
+                              <td className="py-3.5 px-4">
+                                {isActive ? (
+                                  <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                                    <span>Active</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
+                                    Archived
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <span className="font-semibold text-slate-700 capitalize">
+                                  {record.changedByRole ? record.changedByRole.toLowerCase() : 'system'}
+                                </span>
+                              </td>
+                              <td className="py-3.5 px-4 text-slate-500 text-[11px]">
+                                {record.changeReason || 'Tariff revision'}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
                 </div>
-              </div>
 
-              {/* Modal Footer */}
-              <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
-                <button
-                  onClick={() => setIsGymLeadsModalOpen(false)}
-                  className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs cursor-pointer shadow-xs transition-colors"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* 2. GYM REVENUE MODAL (with Monthly & Yearly Filtering) */}
-        {isGymRevenueModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
-            <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-              {/* Modal Header */}
-              <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <span className="p-1 rounded-lg bg-emerald-50 text-emerald-700">
-                      <DollarSign className="w-4 h-4" />
-                    </span>
-                    <h3 className="text-base font-black text-slate-900 tracking-tight">
-                      Revenue Details - {detailGym.gymName}
-                    </h3>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Details of revenue generated with monthly & yearly filtering option
+                {/* Explanatory note */}
+                <div className="p-4 bg-teal-50/70 border border-teal-200/80 rounded-2xl text-xs text-slate-700 flex items-start space-x-2.5">
+                  <ShieldCheck className="w-4 h-4 text-[#00A389] shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    <strong>Date-Weighted Accounting Protected:</strong> GYMON uses these date windows to guarantee that historical period revenue calculations (such as yearly totals and monthly reports) apply the exact price active at the time of customer visit, preventing distortions when gym owners update their tariffs.
                   </p>
                 </div>
-
-                <button
-                  onClick={() => setIsGymRevenueModalOpen(false)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Filter Controls & Revenue Breakdown */}
-              <div className="p-6 space-y-4">
-                <div className="flex items-center justify-between bg-slate-50 p-2 rounded-2xl border border-slate-100">
-                  <span className="text-xs font-bold text-slate-600 px-2">Filter Period</span>
-                  <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-200 shadow-2xs">
-                    <button
-                      onClick={() => setGymAnalyticsPeriod('monthly')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        gymAnalyticsPeriod === 'monthly'
-                          ? 'bg-[#00A389] text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Monthly (Current Month)
-                    </button>
-                    <button
-                      onClick={() => setGymAnalyticsPeriod('yearly')}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        gymAnalyticsPeriod === 'yearly'
-                          ? 'bg-[#00A389] text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      Yearly (2025)
-                    </button>
-                  </div>
-                </div>
-
-                {/* Revenue Summary Cards */}
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="p-3 bg-teal-50/70 border border-teal-200/80 rounded-2xl text-center">
-                    <span className="text-[10px] font-bold text-[#00A389] uppercase tracking-wider block">
-                      Day Pass Passes
-                    </span>
-                    <span className="text-xl font-black text-slate-900 mt-0.5 block">
-                      ₹{(gymAnalyticsPeriod === 'monthly' ? gymRevenueBreakdown.dayPass : gymRevenueBreakdown.dayPass * 12).toLocaleString('en-IN')}
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-medium">₹{detailGym.dayPassPrice} / day</span>
-                  </div>
-
-                  <div className="p-3 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl text-center">
-                    <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">
-                      Memberships
-                    </span>
-                    <span className="text-xl font-black text-emerald-800 mt-0.5 block">
-                      ₹{(gymAnalyticsPeriod === 'monthly' ? gymRevenueBreakdown.membership : gymRevenueBreakdown.membership * 12).toLocaleString('en-IN')}
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-medium">₹{detailGym.monthlyMembershipPrice || 1999} / mo</span>
-                  </div>
-
-                  <div className="p-3 bg-slate-900 text-white rounded-2xl text-center shadow-sm">
-                    <span className="text-[10px] font-bold text-teal-300 uppercase tracking-wider block">
-                      Total Generated
-                    </span>
-                    <span className="text-xl font-black text-white mt-0.5 block">
-                      ₹{(gymAnalyticsPeriod === 'monthly' ? gymRevenueBreakdown.total : gymRevenueBreakdown.total * 12).toLocaleString('en-IN')}
-                    </span>
-                    <span className="text-[10px] text-teal-200/80 font-medium">+18.4% growth</span>
-                  </div>
-                </div>
-
-                {/* Revenue Stream Details */}
-                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2.5 text-xs">
-                  <div className="flex justify-between py-1 border-b border-slate-200/60">
-                    <span className="text-slate-500 font-medium">Estimated Monthly Customer Inflow</span>
-                    <span className="font-bold text-slate-800">{gymLeadsCount * 4} Daily Visitors</span>
-                  </div>
-                  <div className="flex justify-between py-1 border-b border-slate-200/60">
-                    <span className="text-slate-500 font-medium">Active Membership Conversions</span>
-                    <span className="font-bold text-slate-800">{gymConvertedCount} Monthly Active</span>
-                  </div>
-                  <div className="flex justify-between py-1 border-b border-slate-200/60">
-                    <span className="text-slate-500 font-medium">Payout Cycle</span>
-                    <span className="font-bold text-emerald-700">1st & 15th of Every Month</span>
-                  </div>
-                  <div className="flex justify-between py-1">
-                    <span className="text-slate-500 font-medium">Net GYMON Platform Commission</span>
-                    <span className="font-bold text-[#00A389]">10% Standard Rate</span>
-                  </div>
-                </div>
               </div>
 
               {/* Modal Footer */}
-              <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
+              <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end shrink-0">
                 <button
-                  onClick={() => setIsGymRevenueModalOpen(false)}
-                  className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs cursor-pointer shadow-xs transition-colors"
+                  onClick={() => setIsPriceHistoryModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer shadow-xs transition-colors"
                 >
-                  Close
+                  Close Price Log
                 </button>
               </div>
             </div>
           </div>
         )}
+
       </div>
     );
   }
@@ -1167,11 +1112,10 @@ export default function Gyms() {
         {/* Total Gyms */}
         <div
           onClick={() => setStatusFilter('ALL')}
-          className={`bg-white border rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
-            statusFilter === 'ALL'
-              ? 'border-slate-800 ring-2 ring-slate-800/10'
-              : 'border-slate-200/80 hover:border-slate-300'
-          }`}
+          className={`bg-white border rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${statusFilter === 'ALL'
+            ? 'border-slate-800 ring-2 ring-slate-800/10'
+            : 'border-slate-200/80 hover:border-slate-300'
+            }`}
         >
           <div className="h-12 w-12 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
             <Building2 className="h-6 w-6" />
@@ -1185,43 +1129,38 @@ export default function Gyms() {
           </div>
         </div>
 
-        {/* Pending Approval (Highlighted Alert Card) */}
+        {/* Pending Approval */}
         <div
           onClick={() => setStatusFilter('PENDING_APPROVAL')}
-          className={`bg-white border rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
-            statusFilter === 'PENDING_APPROVAL'
-              ? 'border-amber-400 ring-2 ring-amber-400/20 bg-amber-50/20'
-              : 'border-amber-200/90 hover:border-amber-300'
-          }`}
+          className={`bg-white border rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${statusFilter === 'PENDING_APPROVAL'
+            ? 'border-slate-800 ring-2 ring-slate-800/10'
+            : 'border-slate-200/80 hover:border-slate-300'
+            }`}
         >
-          <div className="h-12 w-12 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 relative">
+          <div className="h-12 w-12 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
             <Clock className="h-6 w-6" />
-            {pendingCount > 0 && (
-              <span className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-rose-500 ring-2 ring-white animate-ping" />
-            )}
           </div>
           <div>
-            <div className="text-2xl font-black text-amber-700 leading-none flex items-center space-x-2">
+            <div className="text-2xl font-black text-slate-900 leading-none flex items-center space-x-2">
               <span>{isLoading ? '-' : pendingCount}</span>
               {pendingCount > 0 && (
-                <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded-md bg-amber-200/80 text-amber-900">
+                <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">
                   Review
                 </span>
               )}
             </div>
-            <p className="text-xs font-bold text-amber-900 mt-1">Pending Approval</p>
-            <p className="text-[10px] text-amber-600 font-medium">Awaiting Verification</p>
+            <p className="text-xs font-bold text-slate-700 mt-1">Pending Approval</p>
+            <p className="text-[10px] text-slate-400">Awaiting Verification</p>
           </div>
         </div>
 
         {/* Approved Live */}
         <div
           onClick={() => setStatusFilter('APPROVED')}
-          className={`bg-white border rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
-            statusFilter === 'APPROVED'
-              ? 'border-emerald-400 ring-2 ring-emerald-400/20 bg-emerald-50/20'
-              : 'border-slate-200/80 hover:border-slate-300'
-          }`}
+          className={`bg-white border rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${statusFilter === 'APPROVED'
+            ? 'border-emerald-400 ring-2 ring-emerald-400/20 bg-emerald-50/20'
+            : 'border-slate-200/80 hover:border-slate-300'
+            }`}
         >
           <div className="h-12 w-12 rounded-xl bg-emerald-50 text-[#00A389] flex items-center justify-center shrink-0">
             <CheckCircle2 className="h-6 w-6" />
@@ -1238,11 +1177,10 @@ export default function Gyms() {
         {/* Inactive / Draft */}
         <div
           onClick={() => setStatusFilter('INACTIVE')}
-          className={`bg-white border rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
-            statusFilter === 'INACTIVE'
-              ? 'border-slate-400 ring-2 ring-slate-400/20 bg-slate-50/50'
-              : 'border-slate-200/80 hover:border-slate-300'
-          }`}
+          className={`bg-white border rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${statusFilter === 'INACTIVE'
+            ? 'border-slate-400 ring-2 ring-slate-400/20 bg-slate-50/50'
+            : 'border-slate-200/80 hover:border-slate-300'
+            }`}
         >
           <div className="h-12 w-12 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
             <PauseCircle className="h-6 w-6" />
@@ -1260,13 +1198,12 @@ export default function Gyms() {
       {/* Feedback Alert Banner */}
       {feedbackBanner && (
         <div
-          className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between shadow-xs transition-all ${
-            feedbackBanner.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : feedbackBanner.type === 'error'
+          className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between shadow-xs transition-all ${feedbackBanner.type === 'success'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : feedbackBanner.type === 'error'
               ? 'bg-rose-50 border-rose-200 text-rose-800'
               : 'bg-blue-50 border-blue-200 text-blue-800'
-          }`}
+            }`}
         >
           <div className="flex items-center space-x-2">
             {feedbackBanner.type === 'success' ? (
@@ -1292,11 +1229,10 @@ export default function Gyms() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setStatusFilter('ALL')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
-                statusFilter === 'ALL'
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${statusFilter === 'ALL'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+                }`}
             >
               <span>All Gyms</span>
               <span className="px-1.5 py-0.2 rounded-md bg-white/20 text-[10px]">
@@ -1306,16 +1242,18 @@ export default function Gyms() {
 
             <button
               onClick={() => setStatusFilter('PENDING_APPROVAL')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
-                statusFilter === 'PENDING_APPROVAL'
-                  ? 'bg-amber-600 text-white shadow-md shadow-amber-600/20'
-                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
-              }`}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${statusFilter === 'PENDING_APPROVAL'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+                }`}
             >
               <Clock className="h-3.5 w-3.5" />
               <span>Pending Review</span>
               {pendingCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-md bg-white text-amber-900 font-extrabold text-[10px]">
+                <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${statusFilter === 'PENDING_APPROVAL'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-slate-200/60 text-slate-700'
+                  }`}>
                   {pendingCount}
                 </span>
               )}
@@ -1323,11 +1261,10 @@ export default function Gyms() {
 
             <button
               onClick={() => setStatusFilter('APPROVED')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
-                statusFilter === 'APPROVED'
-                  ? 'bg-[#00A389] text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${statusFilter === 'APPROVED'
+                ? 'bg-[#00A389] text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+                }`}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>Live / Approved</span>
@@ -1338,11 +1275,10 @@ export default function Gyms() {
 
             <button
               onClick={() => setStatusFilter('INACTIVE')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
-                statusFilter === 'INACTIVE'
-                  ? 'bg-slate-800 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${statusFilter === 'INACTIVE'
+                ? 'bg-slate-800 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+                }`}
             >
               <span>Draft / Inactive</span>
               <span className="px-1.5 py-0.2 rounded-md bg-slate-200/60 text-slate-700 text-[10px]">
@@ -1388,11 +1324,10 @@ export default function Gyms() {
                   ? 'Click to reset all active filters'
                   : 'Filter gyms'
               }
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center space-x-1.5 shrink-0 ${
-                selectedCityFilter !== 'ALL' || searchQuery || statusFilter !== 'ALL'
-                  ? 'bg-teal-50 border-teal-300 text-[#00A389] hover:bg-teal-100 shadow-2xs'
-                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center space-x-1.5 shrink-0 ${selectedCityFilter !== 'ALL' || searchQuery || statusFilter !== 'ALL'
+                ? 'bg-teal-50 border-teal-300 text-[#00A389] hover:bg-teal-100 shadow-2xs'
+                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
             >
               <Filter className="h-3.5 w-3.5" />
               <span>filter</span>
@@ -1407,11 +1342,10 @@ export default function Gyms() {
                 value={selectedCityFilter}
                 onChange={(e) => setSelectedCityFilter(e.target.value)}
                 aria-label="Cities"
-                className={`appearance-none rounded-xl pl-3 pr-8 py-2 text-xs font-semibold focus:outline-none cursor-pointer transition-colors border ${
-                  selectedCityFilter !== 'ALL'
-                    ? 'bg-teal-50 border-teal-300 text-[#00A389] font-bold shadow-2xs'
-                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300 focus:border-[#00A389]'
-                }`}
+                className={`appearance-none rounded-xl pl-3 pr-8 py-2 text-xs font-semibold focus:outline-none cursor-pointer transition-colors border ${selectedCityFilter !== 'ALL'
+                  ? 'bg-teal-50 border-teal-300 text-[#00A389] font-bold shadow-2xs'
+                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300 focus:border-[#00A389]'
+                  }`}
               >
                 <option value="ALL">Cities</option>
                 {masterCities.map((c) => (
@@ -1444,22 +1378,20 @@ export default function Gyms() {
             <div className="flex items-center bg-slate-100 border border-slate-200 rounded-xl p-1">
               <button
                 onClick={() => setViewMode('table')}
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                  viewMode === 'table'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-400 hover:text-slate-700'
-                }`}
+                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${viewMode === 'table'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-400 hover:text-slate-700'
+                  }`}
                 title="Table View"
               >
                 <ListIcon className="h-4 w-4" />
               </button>
               <button
                 onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                  viewMode === 'grid'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-400 hover:text-slate-700'
-                }`}
+                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${viewMode === 'grid'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-400 hover:text-slate-700'
+                  }`}
                 title="Grid Cards"
               >
                 <LayoutGrid className="h-4 w-4" />
@@ -1524,9 +1456,7 @@ export default function Gyms() {
                   return (
                     <tr
                       key={gymTargetId}
-                      className={`hover:bg-slate-50/60 transition-colors ${
-                        isPending ? 'bg-amber-50/20' : ''
-                      }`}
+                      className="hover:bg-slate-50/60 transition-colors"
                     >
                       {/* Gym & Location */}
                       <td className="px-6 py-4">
@@ -1596,8 +1526,8 @@ export default function Gyms() {
                       {/* Status Badge */}
                       <td className="px-6 py-4 whitespace-nowrap">
                         {isPending && (
-                          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300 animate-pulse">
-                            <Clock className="h-3 w-3 text-amber-600" />
+                          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                            <Clock className="h-3 w-3 text-slate-500" />
                             <span>Pending Review</span>
                           </span>
                         )}
@@ -1628,7 +1558,7 @@ export default function Gyms() {
                               {/* Main Review & Approve Button */}
                               <button
                                 onClick={() => navigate(`/gyms/${gymTargetId}`)}
-                                className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-xs flex items-center space-x-1 cursor-pointer transition-all active:scale-95"
+                                className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs flex items-center space-x-1 cursor-pointer transition-all active:scale-95"
                               >
                                 <span>Review & Approve</span>
                               </button>
@@ -1715,7 +1645,7 @@ export default function Gyms() {
 
                     <div className="absolute top-3 right-3">
                       {isPending && (
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500 text-white shadow-md animate-pulse">
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900 text-white shadow-xs">
                           Pending Review
                         </span>
                       )}
@@ -1762,11 +1692,10 @@ export default function Gyms() {
                   <div className="flex items-center space-x-2">
                     <button
                       onClick={() => navigate(`/gyms/${gymTargetId}`)}
-                      className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center space-x-1.5 ${
-                        isPending
-                          ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'
-                          : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
-                      }`}
+                      className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center space-x-1.5 ${isPending
+                        ? 'bg-slate-900 hover:bg-slate-800 text-white shadow-xs'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                        }`}
                     >
                       <Eye className="h-3.5 w-3.5" />
                       <span>{isPending ? 'Review & Approve' : 'View Details'}</span>

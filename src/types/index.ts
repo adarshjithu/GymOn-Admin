@@ -27,6 +27,26 @@ export interface IHoliday {
   isClosed: boolean;
 }
 
+export type PricingPlanType =
+  | 'DAY_PASS'
+  | 'MONTHLY_1'
+  | 'MONTHLY_3'
+  | 'MONTHLY_6'
+  | 'YEARLY_1';
+
+export interface IPriceHistoryRecord {
+  _id?: string;
+  id?: string;
+  planType: PricingPlanType;
+  price: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  changedBy?: string;
+  changedByRole?: 'ADMIN' | 'PROVIDER' | 'SYSTEM';
+  changeReason?: string;
+  createdAt?: string;
+}
+
 export interface GymItem {
   id: string;
   _id?: string;
@@ -39,6 +59,8 @@ export interface GymItem {
   dayPassPrice: number; // Entry fee
   monthlyMembershipPrice?: number;
   threeMonthMembershipPrice?: number;
+  priceHistory?: IPriceHistoryRecord[];
+  changeReason?: string;
   description?: string;
   photos?: string[];
   facilities?: string[];
@@ -68,6 +90,7 @@ export interface GymItem {
 export interface ProviderItem {
   id: string;
   _id?: string;
+  providerId?: string;
   name: string;
   businessName?: string;
   email: string;
@@ -114,6 +137,8 @@ export interface LeadItem {
   visitDate: string;
   time: string;
   status: 'New' | 'Viewed' | 'Contacted' | 'Closed' | 'NEW' | 'CONTACTED' | 'CLOSED' | 'VIEWED';
+  planType?: string;
+  priceAtBooking?: number;
   source?: string;
   message?: string;
   createdAt?: string;

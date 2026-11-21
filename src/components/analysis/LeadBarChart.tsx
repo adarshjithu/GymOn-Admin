@@ -44,11 +44,11 @@ export default function LeadBarChart({
   const yMax = Math.ceil(rawMax * 1.15); // Add headroom for top labels
   const yTicks = [0, Math.round(yMax * 0.33), Math.round(yMax * 0.66), yMax];
 
-  // Colors matching wireframe: Series 1 = Navy/Blue, Series 2 = Orange, Series 3 = Green
+  // Colors matching wireframe: Series 1 = Navy/Slate (#0F172A), Series 2 = Teal (#00A389), Series 3 = Muted Slate (#94A3B8)
   const colors = [
-    { fill: '#1E3A8A', hoverFill: '#1D4ED8', text: 'text-blue-900', bg: 'bg-blue-900' }, // Navy / Blue
-    { fill: '#EA580C', hoverFill: '#F97316', text: 'text-orange-600', bg: 'bg-orange-600' }, // Orange
-    { fill: '#15803D', hoverFill: '#16A34A', text: 'text-emerald-700', bg: 'bg-emerald-700' }, // Forest Green
+    { fill: '#0F172A', hoverFill: '#1E293B', text: 'text-slate-900', bg: 'bg-slate-900' }, // Slate 900
+    { fill: '#00A389', hoverFill: '#008F77', text: 'text-teal-700', bg: 'bg-teal-600' }, // GYMON Teal
+    { fill: '#94A3B8', hoverFill: '#64748B', text: 'text-slate-500', bg: 'bg-slate-400' }, // Soft Slate
   ];
 
   // SVG dimensions
@@ -80,9 +80,9 @@ export default function LeadBarChart({
           <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
         </div>
 
-        <div className="flex items-center space-x-2 text-xs font-semibold text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/60">
-          <TrendingUp className="w-3.5 h-3.5 text-teal-600" />
-          <span>Real-time Lead Funnel</span>
+        <div className="flex items-center space-x-1.5 text-xs font-semibold text-slate-600 bg-slate-50 px-2.5 py-1 rounded-full border border-slate-200/80">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+          <span>Real-time</span>
         </div>
       </div>
 
@@ -224,19 +224,19 @@ export default function LeadBarChart({
         )}
       </div>
 
-      {/* Legend Matching Wireframe */}
+      {/* Legend */}
       <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-center gap-6 text-xs font-semibold text-slate-700">
         <div className="flex items-center space-x-2">
-          <span className="w-3.5 h-3.5 rounded-sm bg-[#1E3A8A] inline-block shadow-xs" />
-          <span>■ {series1Name}</span>
+          <span className="w-2.5 h-2.5 rounded-full bg-[#0F172A] inline-block shadow-2xs" />
+          <span>{series1Name}</span>
         </div>
         <div className="flex items-center space-x-2">
-          <span className="w-3.5 h-3.5 rounded-sm bg-[#EA580C] inline-block shadow-xs" />
-          <span>■ {series2Name}</span>
+          <span className="w-2.5 h-2.5 rounded-full bg-[#00A389] inline-block shadow-2xs" />
+          <span>{series2Name}</span>
         </div>
         <div className="flex items-center space-x-2">
-          <span className="w-3.5 h-3.5 rounded-sm bg-[#15803D] inline-block shadow-xs" />
-          <span>■ {series3Name}</span>
+          <span className="w-2.5 h-2.5 rounded-full bg-[#94A3B8] inline-block shadow-2xs" />
+          <span>{series3Name}</span>
         </div>
       </div>
 

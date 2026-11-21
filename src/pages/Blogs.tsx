@@ -301,9 +301,6 @@ export default function Blogs() {
       {/* 1. TOP HEADER & PRIMARY ACTION */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-block bg-[#060D25] text-slate-300 text-[11px] font-bold px-3 py-1 rounded-md border border-slate-800 mb-2">
-            SA-012 BLOG MANAGEMENT
-          </div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center space-x-2.5">
             <BookOpen className="h-7 w-7 text-[#00A389]" />
             <span>Blog Articles & SEO</span>

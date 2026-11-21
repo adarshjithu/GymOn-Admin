@@ -7,6 +7,8 @@ import AdminLayout from './components/layout/AdminLayout';
 
 import Dashboard from './pages/Dashboard';
 import GymProviders from './pages/GymProviders';
+import ProviderLeadsPage from './pages/ProviderLeadsPage';
+import ProviderAnalysisPage from './pages/ProviderAnalysisPage';
 import Gyms from './pages/Gyms';
 import CustomerLeads from './pages/CustomerLeads';
 import Customers from './pages/Customers';
@@ -14,6 +16,10 @@ import MasterData from './pages/MasterData';
 import AdminUsers from './pages/AdminUsers';
 import Blogs from './pages/Blogs';
 import Analysis from './pages/Analysis';
+import CityAnalysisPage from './pages/CityAnalysisPage';
+import GymAnalysisPage from './pages/GymAnalysisPage';
+import GymLeadsPage from './pages/GymLeadsPage';
+import CreateGym from './pages/CreateGym';
 
 // Guard: Only Super Admin can access Admin Users management
 function ProtectedAdminUsersRoute() {
@@ -61,27 +67,37 @@ export default function App() {
           >
             {/* Default redirect to Dashboard */}
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            
+
             {/* 1. Dashboard page */}
             <Route path="/dashboard" element={<Dashboard />} />
 
-            {/* Analysis page */}
+            {/* Analysis pages */}
             <Route path="/analysis" element={<Analysis />} />
+            <Route path="/analysis/city/:cityId" element={<CityAnalysisPage />} />
+            <Route path="/analysis/:cityId" element={<CityAnalysisPage />} />
+            <Route path="/analysis/gym/:gymId" element={<GymAnalysisPage />} />
 
             {/* 2. Gym Providers pages (SEPARATE) */}
             <Route path="/providers" element={<GymProviders />} />
+            <Route path="/providers/:providerId/analysis" element={<ProviderAnalysisPage />} />
+            <Route path="/providers/:providerId/leads" element={<ProviderLeadsPage />} />
             <Route path="/providers/:providerId" element={<GymProviders />} />
 
             {/* 3. Gyms pages (SEPARATE) */}
             <Route path="/gyms" element={<Gyms />} />
+            <Route path="/gyms/new" element={<CreateGym />} />
+            <Route path="/gyms/:gymId/analysis" element={<GymAnalysisPage />} />
+            <Route path="/gyms/:gymId/leads" element={<GymLeadsPage />} />
+            <Route path="/gyms/:gymId/customer-leads" element={<GymLeadsPage />} />
             <Route path="/gyms/:gymId" element={<Gyms />} />
 
             {/* 3. Customer Leads page */}
             <Route path="/leads" element={<CustomerLeads />} />
             <Route path="/customer-leads" element={<Navigate to="/leads" replace />} />
 
-            {/* 4. Customers page */}
+            {/* 4. Customers pages (List & Dedicated Details) */}
             <Route path="/customers" element={<Customers />} />
+            <Route path="/customers/:customerId" element={<Customers />} />
 
             {/* Blog Management page */}
             <Route path="/blogs" element={<Blogs />} />

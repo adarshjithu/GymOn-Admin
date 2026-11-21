@@ -187,9 +187,6 @@ export default function AdminUsers() {
       {/* 1. TOP TITLE & ACTION BAR */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-            SA-009 ADMIN USERS
-          </div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">Admin Users</h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Super Admin can manage sub-admins, permissions, and internal platform access.
@@ -228,100 +225,127 @@ export default function AdminUsers() {
         {/* Card 1: Total Admins */}
         <div
           onClick={() => setRoleFilter('ALL')}
-          className={`bg-white border rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
+          className={`bg-white rounded-2xl p-5 border shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
             roleFilter === 'ALL'
               ? 'border-slate-800 ring-2 ring-slate-800/10'
-              : 'border-slate-200/90 hover:border-slate-300'
+              : 'border-slate-200/80 hover:border-slate-300'
           }`}
         >
-          <div className="h-12 w-12 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-            <UserCheck className="h-6 w-6 stroke-[2]" />
+          <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
+            <UserCheck className="w-5 h-5 stroke-[1.75]" />
           </div>
           <div>
-            <div className="text-2xl font-black text-slate-900 leading-none">
+            <div className="text-3xl font-bold text-slate-900 leading-none">
               {isLoading ? '-' : totalCount}
             </div>
-            <p className="text-xs font-bold text-slate-700 mt-1">Total Admin Users</p>
-            <p className="text-[10px] text-slate-400">All Registered Staff</p>
+            <p className="text-xs font-bold text-slate-900 mt-1">Total Admin Users</p>
+            <p className="text-xs text-slate-400">All registered staff</p>
           </div>
         </div>
 
         {/* Card 2: Super Admin */}
         <div
           onClick={() => setRoleFilter('Super Admin')}
-          className={`bg-white border rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
+          className={`bg-white rounded-2xl p-5 border shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
             roleFilter === 'Super Admin'
-              ? 'border-purple-500 ring-2 ring-purple-500/20 bg-purple-50/20'
-              : 'border-purple-200/90 hover:border-purple-300'
+              ? 'border-slate-800 ring-2 ring-slate-800/10'
+              : 'border-slate-200/80 hover:border-slate-300'
           }`}
         >
-          <div className="h-12 w-12 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
-            <ShieldAlert className="h-6 w-6 stroke-[2]" />
+          <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
+            <ShieldAlert className="w-5 h-5 stroke-[1.75]" />
           </div>
           <div>
-            <div className="text-2xl font-black text-purple-700 leading-none">
+            <div className="text-3xl font-bold text-slate-900 leading-none">
               {isLoading ? '-' : superAdminCount}
             </div>
-            <p className="text-xs font-bold text-purple-900 mt-1">Super Admin</p>
-            <p className="text-[10px] text-purple-600 font-medium">Platform Owner (Only 1)</p>
+            <p className="text-xs font-bold text-slate-900 mt-1">Super Admin</p>
+            <p className="text-xs text-slate-400">Platform owner (Only 1)</p>
           </div>
         </div>
 
         {/* Card 3: Sub Admin */}
         <div
           onClick={() => setRoleFilter('Sub Admin')}
-          className={`bg-white border rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
+          className={`bg-white rounded-2xl p-5 border shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
             roleFilter === 'Sub Admin'
-              ? 'border-[#00A389] ring-2 ring-[#00A389]/20 bg-teal-50/20'
-              : 'border-slate-200/90 hover:border-slate-300'
+              ? 'border-slate-800 ring-2 ring-slate-800/10'
+              : 'border-slate-200/80 hover:border-slate-300'
           }`}
         >
-          <div className="h-12 w-12 rounded-xl bg-teal-50 text-[#00A389] flex items-center justify-center shrink-0">
-            <ShieldCheck className="h-6 w-6 stroke-[2]" />
+          <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5 stroke-[1.75]" />
           </div>
           <div>
-            <div className="text-2xl font-black text-slate-900 leading-none">
+            <div className="text-3xl font-bold text-slate-900 leading-none">
               {isLoading ? '-' : subAdminCount}
             </div>
-            <p className="text-xs font-bold text-slate-700 mt-1">Sub Admins</p>
-            <p className="text-[10px] text-slate-400">Operations & Reviews</p>
+            <p className="text-xs font-bold text-slate-900 mt-1">Sub Admins</p>
+            <p className="text-xs text-slate-400">Operations & reviews</p>
           </div>
         </div>
       </div>
 
       {/* 3. SEARCH & ROLE TABS ROW */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         {/* Role Tabs */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={() => setRoleFilter('ALL')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
               roleFilter === 'ALL'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100'
+                ? 'bg-[#0F172A] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
-            All Roles ({totalCount})
+            <span>All roles</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                roleFilter === 'ALL'
+                  ? 'bg-slate-800 text-slate-200'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {totalCount}
+            </span>
           </button>
           <button
             onClick={() => setRoleFilter('Super Admin')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
               roleFilter === 'Super Admin'
-                ? 'bg-purple-600 text-white shadow-xs'
-                : 'text-purple-700 bg-purple-50 hover:bg-purple-100'
+                ? 'bg-[#0F172A] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
-            Super Admin ({superAdminCount})
+            <span>Super Admin</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                roleFilter === 'Super Admin'
+                  ? 'bg-slate-800 text-slate-200'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {superAdminCount}
+            </span>
           </button>
           <button
             onClick={() => setRoleFilter('Sub Admin')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
               roleFilter === 'Sub Admin'
-                ? 'bg-[#00A389] text-white shadow-xs'
-                : 'text-teal-700 bg-teal-50 hover:bg-teal-100'
+                ? 'bg-[#0F172A] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
-            Sub Admins ({subAdminCount})
+            <span>Sub Admins</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+                roleFilter === 'Sub Admin'
+                  ? 'bg-slate-800 text-slate-200'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {subAdminCount}
+            </span>
           </button>
         </div>
 
@@ -388,10 +412,10 @@ export default function AdminUsers() {
                       <td className="py-4 px-6 font-bold text-slate-800">
                         <div className="flex items-center space-x-3">
                           <div
-                            className={`h-9 w-9 rounded-xl font-black text-xs flex items-center justify-center shrink-0 border ${
+                            className={`h-9 w-9 rounded-xl font-bold text-xs flex items-center justify-center shrink-0 border ${
                               isSuper
-                                ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                : 'bg-teal-50 text-[#00A389] border-teal-200'
+                                ? 'bg-[#0F172A] text-white border-[#0F172A]'
+                                : 'bg-slate-100 text-slate-700 border-slate-200/80'
                             }`}
                           >
                             {admin.name
@@ -404,9 +428,6 @@ export default function AdminUsers() {
                           <div>
                             <div className="font-bold text-slate-900 text-sm leading-tight flex items-center space-x-1.5">
                               <span>{admin.name}</span>
-                              {isSuper && (
-                                <span className="h-1.5 w-1.5 rounded-full bg-purple-500" title="Super Admin" />
-                              )}
                             </div>
                             <div className="text-[11px] text-slate-400 font-normal mt-0.5 flex items-center space-x-2">
                               <span>{admin.phone || '+91 98765 43210'}</span>
@@ -432,8 +453,8 @@ export default function AdminUsers() {
                       {/* Role Badge */}
                       <td className="py-4 px-4 whitespace-nowrap">
                         {isSuper ? (
-                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                            <ShieldAlert className="h-3 w-3" />
+                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#0F172A] text-white border border-[#0F172A]">
+                            <ShieldAlert className="h-3 w-3 text-slate-300" />
                             <span>Super Admin</span>
                           </span>
                         ) : (
@@ -469,7 +490,7 @@ export default function AdminUsers() {
                         <div className="flex items-center justify-end space-x-2">
                           <button
                             onClick={() => handleOpenEdit(admin)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+                            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
                             title="Edit Admin"
                           >
                             <Edit2 className="h-3.5 w-3.5" />
@@ -477,7 +498,7 @@ export default function AdminUsers() {
                           <button
                             onClick={() => handleDelete(admin)}
                             disabled={isSuper}
-                            className={`p-1.5 rounded-lg transition-colors ${
+                            className={`p-1.5 rounded-xl transition-colors ${
                               isSuper
                                 ? 'text-slate-200 cursor-not-allowed'
                                 : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer'
@@ -515,7 +536,7 @@ export default function AdminUsers() {
               </div>
               <button
                 onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -602,7 +623,7 @@ export default function AdminUsers() {
               </div>
               <button
                 onClick={() => setEditingAdmin(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -647,8 +668,8 @@ export default function AdminUsers() {
                   <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 flex items-center space-x-1.5 h-[38px]">
                     {editingAdmin.role === 'Super Admin' ? (
                       <>
-                        <ShieldAlert className="h-4 w-4 text-purple-600" />
-                        <span className="text-purple-700 font-bold">Super Admin</span>
+                        <ShieldAlert className="h-4 w-4 text-slate-700" />
+                        <span className="text-slate-800 font-bold">Super Admin</span>
                       </>
                     ) : (
                       <>

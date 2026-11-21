@@ -120,37 +120,21 @@ export default function MasterData({ initialTab = 'cities' }: MasterDataProps) {
     }
   };
 
-  const getSubTitleTag = () => {
-    switch (activeTab) {
-      case 'cities':
-        return 'SA-008a Master Data - Cities';
-      case 'facilities':
-        return 'SA-008b Master Data - Facilities';
-      case 'gym-types':
-        return 'SA-008c Master Data - Gym Types';
-      case 'crowd-levels':
-        return 'SA-008d Master Data - Crowd Levels';
-    }
-  };
-
   return (
     <div className="space-y-5">
-      {/* Top Header & Spec Tag */}
+      {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-            {getSubTitleTag()}
-          </div>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">
             Master Data
           </h1>
         </div>
 
         {/* Sub-tabs pills */}
-        <div className="flex items-center space-x-1.5 bg-slate-100 p-1 rounded-xl overflow-x-auto max-w-full">
+        <div className="flex items-center space-x-1.5 bg-slate-100 p-1 rounded-2xl overflow-x-auto max-w-full">
           <button
             onClick={() => navigate('/master-data/cities')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'cities'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -161,7 +145,7 @@ export default function MasterData({ initialTab = 'cities' }: MasterDataProps) {
           </button>
           <button
             onClick={() => navigate('/master-data/facilities')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'facilities'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -172,7 +156,7 @@ export default function MasterData({ initialTab = 'cities' }: MasterDataProps) {
           </button>
           <button
             onClick={() => navigate('/master-data/gym-types')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'gym-types'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -183,7 +167,7 @@ export default function MasterData({ initialTab = 'cities' }: MasterDataProps) {
           </button>
           <button
             onClick={() => navigate('/master-data/crowd-levels')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 whitespace-nowrap shrink-0 ${
               activeTab === 'crowd-levels'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -278,16 +262,16 @@ export default function MasterData({ initialTab = 'cities' }: MasterDataProps) {
                       </td>
                       <td className="py-3.5 px-4 text-slate-500">{item.createdOn}</td>
                       <td className="py-3.5 px-6 text-right">
-                        <div className="flex items-center justify-end space-x-2">
+                        <div className="flex items-center justify-end space-x-1">
                           <button
                             onClick={() => alert(`Edit ${item.name}`)}
-                            className="p-1 rounded text-slate-400 hover:text-slate-600 cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                           >
                             <Edit2 className="h-3.5 w-3.5" />
                           </button>
                           <button
                             onClick={() => handleDelete(item.id, item.name)}
-                            className="p-1 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -310,16 +294,16 @@ export default function MasterData({ initialTab = 'cities' }: MasterDataProps) {
                       </td>
                       <td className="py-3.5 px-4 text-slate-500">{item.createdOn}</td>
                       <td className="py-3.5 px-6 text-right">
-                        <div className="flex items-center justify-end space-x-2">
+                        <div className="flex items-center justify-end space-x-1">
                           <button
                             onClick={() => alert(`Edit ${item.name}`)}
-                            className="p-1 rounded text-slate-400 hover:text-slate-600 cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                           >
                             <Edit2 className="h-3.5 w-3.5" />
                           </button>
                           <button
                             onClick={() => handleDelete(item.id, item.name)}
-                            className="p-1 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -342,16 +326,16 @@ export default function MasterData({ initialTab = 'cities' }: MasterDataProps) {
                       </td>
                       <td className="py-3.5 px-4 text-slate-500">{item.createdOn}</td>
                       <td className="py-3.5 px-6 text-right">
-                        <div className="flex items-center justify-end space-x-2">
+                        <div className="flex items-center justify-end space-x-1">
                           <button
                             onClick={() => alert(`Edit ${item.name}`)}
-                            className="p-1 rounded text-slate-400 hover:text-slate-600 cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                           >
                             <Edit2 className="h-3.5 w-3.5" />
                           </button>
                           <button
                             onClick={() => handleDelete(item.id, item.name)}
-                            className="p-1 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -374,16 +358,16 @@ export default function MasterData({ initialTab = 'cities' }: MasterDataProps) {
                       </td>
                       <td className="py-3.5 px-4 text-slate-500">{item.createdOn}</td>
                       <td className="py-3.5 px-6 text-right">
-                        <div className="flex items-center justify-end space-x-2">
+                        <div className="flex items-center justify-end space-x-1">
                           <button
                             onClick={() => alert(`Edit ${item.name}`)}
-                            className="p-1 rounded text-slate-400 hover:text-slate-600 cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                           >
                             <Edit2 className="h-3.5 w-3.5" />
                           </button>
                           <button
                             onClick={() => handleDelete(item.id, item.name)}
-                            className="p-1 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

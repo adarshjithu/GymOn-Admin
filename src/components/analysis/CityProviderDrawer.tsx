@@ -96,21 +96,21 @@ export default function CityProviderDrawer({
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
         <div className="w-screen max-w-2xl bg-slate-50 shadow-2xl flex flex-col border-l border-slate-200">
-          {/* Drawer Header with dark theme matching wireframe's dark rounded card */}
-          <div className="bg-[#060D25] text-white p-6 pb-7">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          {/* Drawer Header (Clean Light Theme) */}
+          <div className="bg-white border-b border-slate-200 p-6 pb-7">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center space-x-2">
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-black tracking-wide bg-[#00A389] text-white">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-black tracking-wide bg-teal-50 text-teal-700 border border-teal-200/80">
                   {cityData.cityTag}
                 </span>
-                <span className="text-xs font-semibold text-slate-400 flex items-center space-x-1">
-                  <MapPin className="w-3.5 h-3.5 text-teal-400" />
+                <span className="text-xs font-semibold text-slate-600 flex items-center space-x-1">
+                  <MapPin className="w-3.5 h-3.5 text-[#00A389]" />
                   <span>City Analysis Detail</span>
                 </span>
               </div>
               <button
                 onClick={onClose}
-                className="p-1.5 rounded-xl bg-slate-800/80 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
+                className="p-1.5 rounded-xl bg-slate-100 text-slate-500 hover:text-slate-800 hover:bg-slate-200 transition-colors cursor-pointer"
                 title="Close"
               >
                 <X className="w-5 h-5" />
@@ -118,39 +118,39 @@ export default function CityProviderDrawer({
             </div>
 
             <div className="mt-4">
-              <h2 className="text-2xl font-black text-white tracking-tight">
+              <h2 className="text-2xl font-black text-slate-900 tracking-tight">
                 Providers in {cityData.cityName}
               </h2>
-              <p className="text-xs text-slate-300 mt-1 flex items-center space-x-2">
+              <p className="text-xs text-slate-500 mt-1 flex items-center space-x-2">
                 <span>Detailed lead pipeline, gym counts & revenue analytics</span>
-                <span className="text-slate-500">·</span>
-                <span className="text-teal-400 font-semibold">{activeFilterPeriodName}</span>
+                <span className="text-slate-300">·</span>
+                <span className="text-[#00A389] font-bold">{activeFilterPeriodName}</span>
               </p>
             </div>
 
             {/* Quick KPI Strip inside Drawer */}
             <div className="grid grid-cols-4 gap-2.5 mt-5">
-              <div className="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800">
-                <div className="text-[10px] font-bold text-slate-400 uppercase">Providers</div>
-                <div className="text-base font-black text-white mt-0.5">
+              <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-200/80">
+                <div className="text-[10px] font-bold text-slate-500 uppercase">Providers</div>
+                <div className="text-base font-black text-slate-900 mt-0.5">
                   {cityData.providers.length}
                 </div>
               </div>
-              <div className="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800">
-                <div className="text-[10px] font-bold text-slate-400 uppercase">City Gyms</div>
-                <div className="text-base font-black text-teal-400 mt-0.5">
+              <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-200/80">
+                <div className="text-[10px] font-bold text-slate-500 uppercase">City Gyms</div>
+                <div className="text-base font-black text-teal-700 mt-0.5">
                   {cityData.totalGyms}
                 </div>
               </div>
-              <div className="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800">
-                <div className="text-[10px] font-bold text-slate-400 uppercase">This Month</div>
-                <div className="text-base font-black text-emerald-400 mt-0.5">
+              <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-200/80">
+                <div className="text-[10px] font-bold text-slate-500 uppercase">This Month</div>
+                <div className="text-base font-black text-emerald-700 mt-0.5">
                   ₹{cityTotalRevenueThisMonth.toLocaleString('en-IN')}
                 </div>
               </div>
-              <div className="bg-slate-900/90 rounded-xl p-2.5 border border-slate-800">
-                <div className="text-[10px] font-bold text-slate-400 uppercase">Conv. Rate</div>
-                <div className="text-base font-black text-amber-400 mt-0.5">
+              <div className="bg-slate-50 rounded-xl p-2.5 border border-slate-200/80">
+                <div className="text-[10px] font-bold text-slate-500 uppercase">Conv. Rate</div>
+                <div className="text-base font-black text-amber-700 mt-0.5">
                   {conversionRate}%
                 </div>
               </div>
@@ -288,11 +288,11 @@ export default function CityProviderDrawer({
                           onClose();
                           navigate(`/providers/${provider.id}`);
                         }}
-                        className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-teal-700 transition-all shadow-xs cursor-pointer"
+                        className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/90 text-xs font-bold transition-all shadow-2xs cursor-pointer"
                       >
-                        <TrendingUp className="w-3.5 h-3.5 text-teal-400" />
+                        <TrendingUp className="w-3.5 h-3.5 text-teal-600" />
                         <span>Provider Analysis Page</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        <ArrowRight className="w-3.5 h-3.5 text-teal-600" />
                       </button>
                     </div>
                   </div>

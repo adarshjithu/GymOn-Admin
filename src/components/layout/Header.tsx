@@ -1,17 +1,15 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Menu, Calendar, ChevronDown, ShieldCheck, ShieldAlert, Check } from 'lucide-react';
+import { Menu, ChevronDown, ShieldCheck, ShieldAlert, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 interface HeaderProps {
   activeTab?: string;
-  selectedDate: string;
   onToggleSidebar: () => void;
 }
 
 export default function Header({
   activeTab,
-  selectedDate,
   onToggleSidebar,
 }: HeaderProps) {
   const location = useLocation();
@@ -24,12 +22,14 @@ export default function Header({
     }
     const p = location.pathname;
     if (p.startsWith('/dashboard')) return 'Dashboard';
+    if (p.startsWith('/analysis')) return 'Analysis';
     if (p.startsWith('/providers')) return 'Gym Providers';
     if (p.startsWith('/gyms')) return 'Gyms';
-    if (p.startsWith('/leads')) return 'Customer Leads';
+    if (p.startsWith('/leads') || p.startsWith('/customer-leads')) return 'Customer Leads';
     if (p.startsWith('/customers')) return 'Customers';
+    if (p.startsWith('/blogs')) return 'Blogs';
     if (p.startsWith('/master-data')) return 'Master Data';
-    if (p.startsWith('/admins')) return 'Admin Users';
+    if (p.startsWith('/admins') || p.startsWith('/admin-users')) return 'Admin Users';
     return 'Dashboard';
   };
 
@@ -49,20 +49,13 @@ export default function Header({
         </h2>
       </div>
 
-      {/* Right: Date Picker, User Avatar */}
+      {/* Right: User Avatar */}
       <div className="flex items-center space-x-3 sm:space-x-4 shrink-0">
-        {/* Date Picker Badge (hidden on mobile, visible on tablet+) */}
-        <div className="hidden md:flex items-center space-x-2 bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer hover:bg-slate-100 transition-colors">
-          <Calendar className="h-3.5 w-3.5 text-slate-500" />
-          <span>Today: {selectedDate}</span>
-          <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-        </div>
-
         {/* User Profile Badge */}
         <div className="relative">
           <div
             onClick={() => setIsProfileOpen(!isProfileOpen)}
-            className="flex items-center space-x-2 sm:space-x-3 pl-1 sm:pl-2 border-l border-slate-200 cursor-pointer select-none group"
+            className="flex items-center space-x-2 sm:space-x-3 cursor-pointer select-none group"
             title="Click to view role or switch account mode"
           >
             <div
