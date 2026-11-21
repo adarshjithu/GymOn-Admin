@@ -1,12 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Building2,
   Users,
   Search,
   Download,
-  Calendar,
   X,
   Phone,
   Mail,
@@ -15,10 +14,7 @@ import {
   TrendingUp,
   CheckCircle2,
   Clock,
-  ChevronDown,
-  Filter,
   Check,
-  ExternalLink,
   Copy,
   Sparkles,
 } from 'lucide-react';

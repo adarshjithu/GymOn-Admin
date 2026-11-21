@@ -4,18 +4,10 @@ import {
   ArrowLeft,
   Building2,
   Users,
-  DollarSign,
   TrendingUp,
   Calendar,
-  MapPin,
   Copy,
   Check,
-  Tag,
-  ChevronRight,
-  ExternalLink,
-  ShieldCheck,
-  CheckCircle2,
-  ArrowRight,
   Sparkles,
   Dumbbell,
 } from 'lucide-react';
@@ -47,8 +39,8 @@ export default function ProviderAnalysisPage() {
   const [filterType, setFilterType] = useState<PeriodFilterType>('all');
   const [selectedMonth, setSelectedMonth] = useState('2025-07');
   const [selectedYear, setSelectedYear] = useState('2025');
-  const [startDate, setStartDate] = useState('2025-06-01');
-  const [endDate, setEndDate] = useState('2025-07-15');
+  const [startDate] = useState('2025-06-01');
+  const [endDate] = useState('2025-07-15');
 
   // Load provider, gyms, and leads
   useEffect(() => {

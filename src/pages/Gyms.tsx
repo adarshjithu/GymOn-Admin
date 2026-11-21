@@ -30,12 +30,10 @@ import {
   Filter,
   X,
   Users,
-  Phone,
-  Mail,
   History,
   ShieldCheck,
 } from 'lucide-react';
-import type { GymItem, MasterCity, LeadItem, IPriceHistoryRecord } from '../types';
+import type { GymItem, MasterCity, LeadItem } from '../types';
 import { adminApi } from '../api/adminApi';
 import GymReviewModal from '../components/gyms/GymReviewModal';
 

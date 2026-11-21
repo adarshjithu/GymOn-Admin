@@ -3,17 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import {
   Building2,
   Users,
-  Calendar,
   ArrowRight,
   RefreshCw,
-  ChevronDown,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
-import type { GymItem, ProviderItem, LeadItem, CustomerItem, MasterCity } from '../types';
+import type { GymItem, ProviderItem, LeadItem, CustomerItem } from '../types';
 import LeadBarChart from '../components/analysis/LeadBarChart';
-import CityProviderDrawer, {
-  type CityAnalysisData,
-  type CityProviderDetail,
+import type {
+  CityAnalysisData,
+  CityProviderDetail,
 } from '../components/analysis/CityProviderDrawer';
 
 type AnalysisTab = 'provider' | 'customer';
@@ -37,36 +35,28 @@ export default function Analysis() {
   const [gyms, setGyms] = useState<GymItem[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [customers, setCustomers] = useState<CustomerItem[]>([]);
-  const [cities, setCities] = useState<MasterCity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-
-  // Drawer state for City Providers Details
-  const [selectedCityForDrawer, setSelectedCityForDrawer] = useState<CityAnalysisData | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   // Load backend data
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [pRes, gRes, lRes, cRes, cityRes] = await Promise.all([
+      const [pRes, gRes, lRes, cRes] = await Promise.all([
         adminApi.getProviders(),
         adminApi.getGyms(),
         adminApi.getLeads(),
         adminApi.getCustomers(),
-        adminApi.getCities(),
       ]);
 
       const pList = Array.isArray(pRes?.providers) ? pRes.providers : Array.isArray(pRes) ? pRes : [];
       const gList = Array.isArray(gRes?.gyms) ? gRes.gyms : Array.isArray(gRes) ? gRes : [];
       const lList = Array.isArray(lRes?.leads) ? lRes.leads : Array.isArray(lRes) ? lRes : [];
       const cList = Array.isArray(cRes) ? cRes : [];
-      const cityList = Array.isArray(cityRes) ? cityRes : [];
 
       setProviders(pList);
       setGyms(gList);
       setLeads(lList);
       setCustomers(cList);
-      setCities(cityList);
     } catch (err) {
       console.error('Error loading analysis data:', err);
     } finally {
@@ -1081,14 +1071,6 @@ export default function Analysis() {
           />
         </div>
       </div>
-
-      {/* Slide-Over Drawer for City Providers */}
-      <CityProviderDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        cityData={selectedCityForDrawer}
-        activeFilterPeriodName={activeFilterPeriodName}
-      />
     </div>
   );
 }

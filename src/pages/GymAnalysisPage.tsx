@@ -1,10 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Building2,
   Users,
-  DollarSign,
   TrendingUp,
   Calendar,
   MapPin,
@@ -12,13 +11,10 @@ import {
   Check,
   Tag,
   ChevronRight,
-  ExternalLink,
   ShieldCheck,
-  CheckCircle2,
   ArrowRight,
-  Phone,
-  Layers,
   Sparkles,
+  Dumbbell,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import type { GymItem, LeadItem } from '../types';

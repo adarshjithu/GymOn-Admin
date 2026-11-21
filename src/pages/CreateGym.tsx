@@ -115,8 +115,8 @@ export default function CreateGym() {
   const [monthlyPrice, setMonthlyPrice] = useState<string>('1999');
   const [threeMonthPrice, setThreeMonthPrice] = useState<string>('4999');
 
-  const [latitude, setLatitude] = useState<string>('9.9312');
-  const [longitude, setLongitude] = useState<string>('76.2673');
+  const [latitude] = useState<string>('9.9312');
+  const [longitude] = useState<string>('76.2673');
 
   // Description & Template
   const [templateIndex, setTemplateIndex] = useState<number>(0);
@@ -166,7 +166,7 @@ export default function CreateGym() {
 
       if (passedProviderId) {
         const found = list.find(
-          (p) =>
+          (p: any) =>
             p.id === passedProviderId ||
             p._id === passedProviderId ||
             p.providerId === passedProviderId

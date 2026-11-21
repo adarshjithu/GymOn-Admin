@@ -25,7 +25,7 @@ export interface CityProviderDetail {
   convertedLeads: number;
   activeLeads: number;
   revenueThisMonth: number;
-  status: 'Active' | 'Pending' | 'Suspended';
+  status: 'Active' | 'Pending' | 'Suspended' | 'Blocked';
 }
 
 export interface CityAnalysisData {

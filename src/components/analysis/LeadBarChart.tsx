@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BarChart3, TrendingUp, Info } from 'lucide-react';
+import { BarChart3, Info } from 'lucide-react';
 
 export interface ChartCategoryData {
   label: string;

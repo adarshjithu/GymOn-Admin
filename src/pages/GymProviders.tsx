@@ -10,7 +10,6 @@ import {
   X,
   Dumbbell,
   Filter,
-  Calendar,
   Ban,
   Copy,
   Eye,
@@ -21,10 +20,7 @@ import {
   UserPlus,
   KeyRound,
   TrendingUp,
-  ExternalLink,
   AlertTriangle,
-  DollarSign,
-  MapPin,
   Loader2,
   ArrowRight,
   Users,
@@ -37,21 +33,6 @@ export default function GymProviders() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const location = useLocation();
-
-  const fromCityId =
-    searchParams.get('cityId') ||
-    (location.state as any)?.cityId ||
-    (typeof window !== 'undefined' ? sessionStorage.getItem('gymon_from_city_id') : null);
-
-  const fromCityName =
-    searchParams.get('cityName') ||
-    (location.state as any)?.cityName ||
-    (typeof window !== 'undefined' ? sessionStorage.getItem('gymon_city_name') : null);
-
-  const cameFromCity =
-    searchParams.get('from') === 'city-analysis' ||
-    (location.state as any)?.from === 'city-analysis' ||
-    (typeof window !== 'undefined' && !!sessionStorage.getItem('gymon_from_city_analysis'));
 
   useEffect(() => {
     if (searchParams.get('from') === 'city-analysis' || (location.state as any)?.from === 'city-analysis') {

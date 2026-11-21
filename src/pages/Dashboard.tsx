@@ -19,12 +19,10 @@ export default function Dashboard() {
   const [gyms, setGyms] = useState<GymItem[]>([]);
   const [providers, setProviders] = useState<ProviderItem[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const loadData = async () => {
     try {
-      setIsLoading(true);
       const [gymsRes, provsRes, leadsRes] = await Promise.all([
         adminApi.getGyms(),
         adminApi.getProviders(),
@@ -52,8 +50,6 @@ export default function Dashboard() {
       setLeads(leadList);
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -272,7 +268,6 @@ export default function Dashboard() {
               const pId = p.id || (p as any)._id || p.providerId;
               const isPending = p.status === 'Pending' || (p as any).status === 'PENDING';
               const isApproved = p.status === 'Active' || (p as any).status === 'Approved' || (p as any).status === 'APPROVED';
-              const isBlocked = p.status === 'Blocked' || p.status === 'Suspended' || !p.isActive;
 
               return (
                 <div

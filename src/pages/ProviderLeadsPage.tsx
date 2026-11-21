@@ -6,23 +6,16 @@ import {
   Users,
   Search,
   Download,
-  Calendar,
   X,
   Phone,
   Mail,
-  Tag,
-  MapPin,
   TrendingUp,
   CheckCircle2,
   Clock,
   ChevronDown,
-  Filter,
   Check,
-  ExternalLink,
   Copy,
   Sparkles,
-  ArrowRight,
-  Dumbbell,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import type { ProviderItem, GymItem, LeadItem, LeadStatus } from '../types';
@@ -69,18 +62,18 @@ export default function ProviderLeadsPage() {
         const pList: ProviderItem[] = Array.isArray(pRes?.providers)
           ? pRes.providers
           : Array.isArray(pRes)
-          ? pRes
-          : [];
+            ? pRes
+            : [];
         const gList: GymItem[] = Array.isArray(gRes?.gyms)
           ? gRes.gyms
           : Array.isArray(gRes)
-          ? gRes
-          : [];
+            ? gRes
+            : [];
         const lList: LeadItem[] = Array.isArray(lRes?.leads)
           ? lRes.leads
           : Array.isArray(lRes)
-          ? lRes
-          : [];
+            ? lRes
+            : [];
 
         if (!isMounted) return;
         setAllLeads(lList);
@@ -506,11 +499,10 @@ export default function ProviderLeadsPage() {
                   {provider.name}
                 </h1>
                 <span
-                  className={`px-3 py-0.5 rounded-full text-xs font-bold border ${
-                    isAct
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-rose-50 text-rose-700 border-rose-200'
-                  }`}
+                  className={`px-3 py-0.5 rounded-full text-xs font-bold border ${isAct
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                    }`}
                 >
                   {isAct ? 'Active Partner' : 'Suspended'}
                 </span>
@@ -695,31 +687,28 @@ export default function ProviderLeadsPage() {
             <div className="flex items-center space-x-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
               <button
                 onClick={() => setDateFilter('all')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  dateFilter === 'all'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${dateFilter === 'all'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-800'
+                  }`}
               >
                 All
               </button>
               <button
                 onClick={() => setDateFilter('today')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  dateFilter === 'today'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${dateFilter === 'today'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-800'
+                  }`}
               >
                 Today
               </button>
               <button
                 onClick={() => setDateFilter('month')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  dateFilter === 'month'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${dateFilter === 'month'
+                  ? 'bg-white text-slate-900 shadow-2xs'
+                  : 'text-slate-500 hover:text-slate-800'
+                  }`}
               >
                 This Month
               </button>
@@ -737,18 +726,17 @@ export default function ProviderLeadsPage() {
               st === 'All'
                 ? providerLeads.length
                 : providerLeads.filter(
-                    (l) => l.status.toLowerCase() === st.toLowerCase()
-                  ).length;
+                  (l) => l.status.toLowerCase() === st.toLowerCase()
+                ).length;
             const isSelected = statusFilter === st;
             return (
               <button
                 key={st}
                 onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#00A389] text-white shadow-xs'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200/80'
-                }`}
+                className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${isSelected
+                  ? 'bg-[#00A389] text-white shadow-xs'
+                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200/80'
+                  }`}
               >
                 {st === 'Closed' ? 'Closed / Converted' : st} ({count})
               </button>
@@ -887,19 +875,17 @@ export default function ProviderLeadsPage() {
                       {/* Status */}
                       <td className="py-4 px-4">
                         <span
-                          className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                            isClosed
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : isContacted
+                          className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${isClosed
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : isContacted
                               ? 'bg-blue-50 text-blue-700 border-blue-200'
                               : isNew
-                              ? 'bg-amber-50 text-amber-700 border-amber-200'
-                              : 'bg-slate-100 text-slate-700 border-slate-200'
-                          }`}
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-slate-100 text-slate-700 border-slate-200'
+                            }`}
                         >
-                          <span className={`w-1.5 h-1.5 rounded-full ${
-                            isClosed ? 'bg-emerald-500' : isContacted ? 'bg-blue-500' : isNew ? 'bg-amber-500' : 'bg-slate-400'
-                          }`} />
+                          <span className={`w-1.5 h-1.5 rounded-full ${isClosed ? 'bg-emerald-500' : isContacted ? 'bg-blue-500' : isNew ? 'bg-amber-500' : 'bg-slate-400'
+                            }`} />
                           <span>{lead.status}</span>
                         </span>
                       </td>

@@ -17,13 +17,10 @@ import {
   Clock,
   Dumbbell,
   CreditCard,
-  Building2,
   Copy,
-  ExternalLink,
   ShieldCheck,
   AlertTriangle,
   Loader2,
-  CheckCircle2,
 } from 'lucide-react';
 import type { CustomerItem } from '../types';
 import { adminApi } from '../api/adminApi';

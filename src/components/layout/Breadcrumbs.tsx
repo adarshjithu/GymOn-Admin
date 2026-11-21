@@ -1,5 +1,4 @@
 import { useLocation, Link, useSearchParams } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
 
 export default function Breadcrumbs() {
   const location = useLocation();
