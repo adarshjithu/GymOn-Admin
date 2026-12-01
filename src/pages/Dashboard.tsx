@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   Dumbbell,
@@ -11,6 +12,7 @@ import {
   ShieldAlert,
   Calendar,
   TrendingUp,
+  ArrowRight,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import type { GymItem, ProviderItem, LeadItem } from '../types';
@@ -33,6 +35,7 @@ import RecentLeadsTable from '../components/dashboard/RecentLeadsTable';
 const DEFAULT_FILTER: DateFilterValue = { range: 'all' };
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const [gyms, setGyms] = useState<GymItem[]>([]);
   const [providers, setProviders] = useState<ProviderItem[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
@@ -214,6 +217,39 @@ export default function Dashboard() {
         onRefresh={() => loadData(true)}
         onResetAllFilters={handleResetAllFilters}
       />
+
+      {/* Quick Action Navigation Buttons */}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => navigate('/gyms?status=pending')}
+          className="inline-flex items-center space-x-2.5 px-4 py-2.5 rounded-xl bg-white border border-amber-200 hover:border-amber-300 hover:bg-amber-50/60 text-xs font-bold text-slate-800 shadow-xs transition-all cursor-pointer group"
+        >
+          <span className="w-6 h-6 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+            <Clock className="h-3.5 w-3.5" />
+          </span>
+          <span>Pending Gym Verification</span>
+          <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-800">
+            {gymsAnalytics.gyms.pending}
+          </span>
+          <ArrowRight className="h-3.5 w-3.5 text-amber-600 group-hover:translate-x-0.5 transition-transform" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate('/leads')}
+          className="inline-flex items-center space-x-2.5 px-4 py-2.5 rounded-xl bg-white border border-teal-200 hover:border-[#00A389] hover:bg-teal-50/50 text-xs font-bold text-slate-800 shadow-xs transition-all cursor-pointer group"
+        >
+          <span className="w-6 h-6 rounded-lg bg-teal-50 text-[#00A389] flex items-center justify-center shrink-0">
+            <Users className="h-3.5 w-3.5" />
+          </span>
+          <span>Leads</span>
+          <span className="px-2 py-0.5 rounded-full text-[11px] font-black bg-teal-50 text-[#00A389] border border-teal-200/70">
+            {leadsAnalytics.leads.total}
+          </span>
+          <ArrowRight className="h-3.5 w-3.5 text-[#00A389] group-hover:translate-x-0.5 transition-transform" />
+        </button>
+      </div>
 
       {/* Global Feedback Banner */}
       {feedback && (

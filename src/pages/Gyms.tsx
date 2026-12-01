@@ -52,11 +52,28 @@ export default function Gyms() {
   const fromProviderId = searchParams.get('fromProvider') || (location.state as any)?.fromProviderId;
   const fromProviderName = searchParams.get('providerName') || (location.state as any)?.fromProviderName;
 
+  const mapStatusParam = (param: string | null): 'ALL' | 'PENDING_APPROVAL' | 'APPROVED' | 'INACTIVE' => {
+    const norm = (param || '').toLowerCase().trim();
+    if (norm === 'pending' || norm === 'pending_approval') return 'PENDING_APPROVAL';
+    if (norm === 'approved' || norm === 'live') return 'APPROVED';
+    if (norm === 'inactive' || norm === 'rejected' || norm === 'draft') return 'INACTIVE';
+    return 'ALL';
+  };
+
   const [gyms, setGyms] = useState<GymItem[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING_APPROVAL' | 'APPROVED' | 'INACTIVE'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING_APPROVAL' | 'APPROVED' | 'INACTIVE'>(() =>
+    mapStatusParam(searchParams.get('status'))
+  );
+
+  useEffect(() => {
+    const statusParam = searchParams.get('status');
+    if (statusParam !== null) {
+      setStatusFilter(mapStatusParam(statusParam));
+    }
+  }, [searchParams]);
   const [sortBy, setSortBy] = useState<'recently' | 'price-asc' | 'price-desc' | 'name'>('recently');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
 

@@ -28,18 +28,29 @@ export default function CustomerLeads() {
   const [fromDate, setFromDate] = useState('');
   const [tillDate, setTillDate] = useState('');
   const [activeQuickRange, setActiveQuickRange] = useState<string>('all');
+  const mapLeadStatusParam = (param: string | null): string => {
+    const norm = (param || '').toLowerCase().trim();
+    if (norm === 'new') return 'New';
+    if (norm === 'contacted') return 'Contacted';
+    if (norm === 'closed' || norm === 'converted') return 'Closed';
+    if (norm === 'viewed') return 'Viewed';
+    return 'All';
+  };
+
   const [cityFilter, setCityFilter] = useState('All');
   const [providerFilter, setProviderFilter] = useState(initialProviderParam);
   const [gymFilter, setGymFilter] = useState(initialGymParam);
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState(() => mapLeadStatusParam(searchParams.get('status')));
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Sync state whenever searchParams change (e.g. Navigation from Provider)
+  // Sync state whenever searchParams change (e.g. Navigation from Provider or Dashboard)
   useEffect(() => {
     const p = searchParams.get('provider');
     const g = searchParams.get('gym');
+    const s = searchParams.get('status');
     if (p) setProviderFilter(p);
     if (g) setGymFilter(g);
+    if (s !== null) setStatusFilter(mapLeadStatusParam(s));
   }, [searchParams]);
 
   const fetchLeads = async () => {
