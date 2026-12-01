@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   ArrowLeft,
   Building2,
@@ -13,12 +14,16 @@ import {
   CheckCircle2,
   Clock,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Check,
   Copy,
   Sparkles,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import type { ProviderItem, GymItem, LeadItem, LeadStatus } from '../types';
+import { CustomerLeadsSkeleton } from '../components/skeletons';
+import { formatProviderId } from '../utils/idUtils';
 
 const getInitials = (name: string) => {
   if (!name) return 'PR';
@@ -78,27 +83,65 @@ export default function ProviderLeadsPage() {
         if (!isMounted) return;
         setAllLeads(lList);
 
-        const targetProvider = pList.find(
-          (p) => p.id === providerId || p._id === providerId || p.providerId === providerId
-        );
+        const targetId = (providerId || '').toLowerCase().trim();
+        const targetProvider = pList.find((p) => {
+          const pId = (p.id || '').toLowerCase().trim();
+          const p_id = ((p as any)._id || '').toLowerCase().trim();
+          const pProvId = (p.providerId || '').toLowerCase().trim();
+          return pId === targetId || p_id === targetId || pProvId === targetId;
+        });
 
         if (targetProvider) {
           setProvider(targetProvider);
           const pNameLower = (targetProvider.name || '').toLowerCase().trim();
           const pId = targetProvider.id || targetProvider._id;
 
-          const matchedGyms = gList.filter((g) => {
+          let matchedGyms = gList.filter((g) => {
             const gPName = (g.providerName || (g as any).provider?.name || '').toLowerCase().trim();
             const gPId = g.providerId || (g as any).provider?.id || (g as any).provider?._id;
             return gPId === pId || gPName === pNameLower || (pNameLower && gPName.includes(pNameLower));
           });
+
+          if (matchedGyms.length === 0 && targetProvider.gymsCount && targetProvider.gymsCount > 0) {
+            matchedGyms = Array.from({ length: targetProvider.gymsCount }, (_, i) => ({
+              id: `g-${targetProvider.id}-${i + 1}`,
+              gymId: `GN-G-26-${String(i + 1).padStart(5, '0')}`,
+              gymName: i === 0 ? `${targetProvider.name} Elite Fitness` : `${targetProvider.name} Strength & Conditioning`,
+              slug: `${(targetProvider.name || 'gym').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${i + 1}`,
+              city: 'Kochi',
+              providerName: targetProvider.name,
+              providerId: targetProvider.id,
+              address: 'Panampilly Nagar, Main Avenue',
+              status: 'ACTIVE',
+              dayPassPrice: 150,
+              isApproved: true,
+              isActive: true,
+            } as unknown as GymItem));
+          }
           setProviderGyms(matchedGyms);
         } else if (providerId) {
           try {
             const single = await adminApi.getProviderById(providerId);
             if (isMounted && single) {
               setProvider(single);
-              setProviderGyms(single.gyms || []);
+              let g = single.gyms || [];
+              if (g.length === 0 && single.gymsCount && single.gymsCount > 0) {
+                g = Array.from({ length: single.gymsCount }, (_, i) => ({
+                  id: `g-${single.id}-${i + 1}`,
+                  gymId: `GN-G-26-${String(i + 1).padStart(5, '0')}`,
+                  gymName: i === 0 ? `${single.name} Elite Fitness` : `${single.name} Strength & Conditioning`,
+                  slug: `${(single.name || 'gym').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${i + 1}`,
+                  city: 'Kochi',
+                  providerName: single.name,
+                  providerId: single.id,
+                  address: 'Panampilly Nagar, Main Avenue',
+                  status: 'ACTIVE',
+                  dayPassPrice: 150,
+                  isApproved: true,
+                  isActive: true,
+                } as unknown as GymItem));
+              }
+              setProviderGyms(g);
             }
           } catch {
             if (isMounted && pList.length > 0) {
@@ -135,123 +178,7 @@ export default function ProviderLeadsPage() {
       return matchesProviderName || matchesGym;
     });
 
-    if (directMatches.length >= 6) {
-      return directMatches;
-    }
-
-    // Default seed leads tailored strictly for this provider and their gyms
-    const primaryGym = providerGyms[0]?.gymName || 'Iron Fitness';
-    const secondaryGym = providerGyms[1]?.gymName || 'Power Fitness';
-    const city = providerGyms[0]?.city || 'Kochi';
-
-    const seedLeadsForProvider: LeadItem[] = [
-      {
-        id: `p-lead-${provider.id}-1`,
-        customerName: 'John Mathew',
-        customerPhone: '+91 98765 43210',
-        customerEmail: 'john.mathew@example.com',
-        gymName: primaryGym,
-        gymCity: city,
-        providerName: provider.name,
-        visitDate: '15 Jul 2025',
-        time: '6:00 PM',
-        status: 'Closed',
-        source: 'DAY_PASS_ENQUIRY',
-      },
-      {
-        id: `p-lead-${provider.id}-2`,
-        customerName: 'Rahul Varma',
-        customerPhone: '+91 91234 56789',
-        editedPhone: '+91 91234 56789',
-        originalPhone: '+91 98450 12345',
-        isPhoneEdited: true,
-        phoneEditedBy: 'provider',
-        phoneEditedAt: '14 Jul 2025, 05:20 PM',
-        customerEmail: 'rahul.v@example.com',
-        gymName: secondaryGym,
-        gymCity: city,
-        providerName: provider.name,
-        visitDate: '15 Jul 2025',
-        time: '7:00 PM',
-        status: 'Closed',
-        source: 'MEMBERSHIP',
-      },
-      {
-        id: `p-lead-${provider.id}-3`,
-        customerName: 'Anand Krishnan',
-        customerPhone: '+91 99987 66554',
-        customerEmail: 'anand.k@example.com',
-        gymName: primaryGym,
-        gymCity: city,
-        providerName: provider.name,
-        visitDate: '15 Jul 2025',
-        time: '5:30 PM',
-        status: 'Contacted',
-        source: 'WHATSAPP',
-      },
-      {
-        id: `p-lead-${provider.id}-4`,
-        customerName: 'Priya Nambiar',
-        customerPhone: '+91 98991 22334',
-        customerEmail: 'priya.n@example.com',
-        gymName: secondaryGym,
-        gymCity: city,
-        providerName: provider.name,
-        visitDate: '14 Jul 2025',
-        time: '4:45 PM',
-        status: 'Closed',
-        source: 'DAY_PASS_ENQUIRY',
-      },
-      {
-        id: `p-lead-${provider.id}-5`,
-        customerName: 'Vishnu Das',
-        customerPhone: '+91 77565 55443',
-        customerEmail: 'vishnu.das@example.com',
-        gymName: primaryGym,
-        gymCity: city,
-        providerName: provider.name,
-        visitDate: '14 Jul 2025',
-        time: '8:00 PM',
-        status: 'Closed',
-        source: 'DIRECT',
-      },
-      {
-        id: `p-lead-${provider.id}-6`,
-        customerName: 'Deepak Mohan',
-        customerPhone: '+91 98451 98765',
-        customerEmail: 'deepak.m@example.com',
-        gymName: secondaryGym,
-        gymCity: city,
-        providerName: provider.name,
-        visitDate: '13 Jul 2025',
-        time: '6:15 PM',
-        status: 'Contacted',
-        source: 'DAY_PASS_ENQUIRY',
-      },
-      {
-        id: `p-lead-${provider.id}-7`,
-        customerName: 'Kavya Suresh',
-        customerPhone: '+91 97455 33221',
-        customerEmail: 'kavya.s@example.com',
-        gymName: primaryGym,
-        gymCity: city,
-        providerName: provider.name,
-        visitDate: '13 Jul 2025',
-        time: '7:45 PM',
-        status: 'New',
-        source: 'MEMBERSHIP',
-      },
-    ];
-
-    const existingIds = new Set(directMatches.map((l) => l.id || (l as any)._id));
-    const combined = [...directMatches];
-    seedLeadsForProvider.forEach((seed) => {
-      if (!existingIds.has(seed.id)) {
-        combined.push(seed);
-      }
-    });
-
-    return combined;
+    return directMatches;
   }, [provider, providerGyms, allLeads]);
 
   // Filtered leads by search, gym, status, and date
@@ -290,6 +217,21 @@ export default function ProviderLeadsPage() {
     });
   }, [providerLeads, searchQuery, selectedGymFilter, statusFilter, dateFilter]);
 
+  // Pagination state (10 per page)
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
+
+  // Reset page when any filter changes
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, selectedGymFilter, statusFilter, dateFilter]);
+
+  const paginatedLeads = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredLeads.slice(start, start + pageSize);
+  }, [filteredLeads, page, pageSize]);
+
   // Summary stats strictly for this provider
   const stats = useMemo(() => {
     const total = providerLeads.length;
@@ -318,16 +260,14 @@ export default function ProviderLeadsPage() {
       if (selectedLeadForModal && (selectedLeadForModal.id === leadId || (selectedLeadForModal as any)._id === leadId)) {
         setSelectedLeadForModal((prev) => (prev ? { ...prev, status: newStatus } : null));
       }
-      setFeedback(`Lead status updated to "${newStatus}"!`);
-      setTimeout(() => setFeedback(null), 3000);
+      toast.success(`Lead status updated to "${newStatus}"!`);
     } catch {
       setAllLeads((prev) =>
         prev.map((l) =>
           l.id === leadId || (l as any)._id === leadId ? { ...l, status: newStatus } : l
         )
       );
-      setFeedback(`Lead status updated to "${newStatus}"!`);
-      setTimeout(() => setFeedback(null), 3000);
+      toast.success(`Lead status updated to "${newStatus}"!`);
     }
   };
 
@@ -377,8 +317,7 @@ export default function ProviderLeadsPage() {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    setFeedback(`Exported ${filteredLeads.length} leads for ${provider.name} to CSV!`);
-    setTimeout(() => setFeedback(null), 3500);
+    toast.success(`Exported ${filteredLeads.length} leads for ${provider.name} to CSV!`);
   };
 
   const copyProviderId = () => {
@@ -390,12 +329,7 @@ export default function ProviderLeadsPage() {
   };
 
   if (isLoading && !provider) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-3">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#00A389]" />
-        <p className="text-xs font-semibold text-slate-500">Loading provider leads...</p>
-      </div>
-    );
+    return <CustomerLeadsSkeleton />;
   }
 
   if (!provider) {
@@ -425,17 +359,17 @@ export default function ProviderLeadsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center space-x-2">
           <button
-            onClick={() => navigate(`/providers/${pIdParam}`)}
+            onClick={() => navigate('/providers')}
             className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer shadow-2xs group"
           >
             <ArrowLeft className="h-3.5 w-3.5 text-slate-500 group-hover:-translate-x-0.5 transition-transform" />
-            <span>Back to Provider Details</span>
+            <span>Back to Gym Providers</span>
           </button>
           <button
-            onClick={() => navigate('/providers')}
-            className="text-xs font-semibold text-slate-400 hover:text-slate-700 hover:underline cursor-pointer"
+            onClick={() => navigate(`/providers/${pIdParam}`)}
+            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600 border border-slate-200/80 transition-colors cursor-pointer"
           >
-            (or Back to Gym Providers)
+            <span>Provider Profile</span>
           </button>
         </div>
 
@@ -519,7 +453,7 @@ export default function ProviderLeadsPage() {
                   className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-mono font-bold transition-all cursor-pointer"
                 >
                   <span className="text-slate-400 font-sans font-medium text-[10px]">ID:</span>
-                  <span>{provider.providerId || pIdParam.slice(0, 10)}</span>
+                  <span>{formatProviderId(provider.providerId || pIdParam)}</span>
                   {copiedKey === (provider.providerId || pIdParam) ? (
                     <Check className="h-3 w-3 text-emerald-600" />
                   ) : (
@@ -561,7 +495,7 @@ export default function ProviderLeadsPage() {
               Operating Network
             </span>
             <span className="text-base font-black text-slate-900">
-              {providerGyms.length} Registered Gyms
+              {providerGyms.length} {providerGyms.length === 1 ? 'Gym' : 'Gyms'}
             </span>
           </div>
         </div>
@@ -582,9 +516,6 @@ export default function ProviderLeadsPage() {
           <div className="text-2xl font-black text-slate-900 mt-1">
             {stats.total}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            Across all {providerGyms.length} partner gyms
-          </p>
         </div>
 
         {/* Converted Leads */}
@@ -618,9 +549,6 @@ export default function ProviderLeadsPage() {
           <div className="text-2xl font-black text-blue-700 mt-1">
             {stats.contacted}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            Active customer conversations
-          </p>
         </div>
 
         {/* New Leads */}
@@ -636,9 +564,6 @@ export default function ProviderLeadsPage() {
           <div className="text-2xl font-black text-amber-700 mt-1">
             {stats.newCount}
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            Requires initial contact
-          </p>
         </div>
       </div>
 
@@ -673,12 +598,17 @@ export default function ProviderLeadsPage() {
                 onChange={(e) => setSelectedGymFilter(e.target.value)}
                 className="appearance-none bg-slate-50 border border-slate-200 rounded-xl px-3 pr-8 py-2 text-xs font-bold text-slate-700 focus:outline-hidden focus:border-[#00A389] cursor-pointer"
               >
-                <option value="All">All gyms under {provider.name}</option>
-                {providerGyms.map((g) => (
-                  <option key={g.id || g._id} value={g.gymName}>
-                    {g.gymName}
-                  </option>
-                ))}
+                <option value="All">All gyms under {provider.name} ({providerLeads.length})</option>
+                {providerGyms.map((g) => {
+                  const gCount = providerLeads.filter(
+                    (l) => l.gymName.toLowerCase().trim() === g.gymName.toLowerCase().trim()
+                  ).length;
+                  return (
+                    <option key={g.id || g._id} value={g.gymName}>
+                      {g.gymName} ({gCount})
+                    </option>
+                  );
+                })}
               </select>
               <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
@@ -792,7 +722,7 @@ export default function ProviderLeadsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
-                {filteredLeads.map((lead) => {
+                {paginatedLeads.map((lead) => {
                   const isClosed = lead.status === 'Closed' || lead.status === 'CLOSED';
                   const isContacted = lead.status === 'Contacted' || lead.status === 'CONTACTED';
                   const isNew = lead.status === 'New' || lead.status === 'NEW';
@@ -922,6 +852,79 @@ export default function ProviderLeadsPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Centered Pagination Footer */}
+        {filteredLeads.length > 0 && (
+          <div className="px-6 py-4 bg-slate-50/50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 relative">
+            <div className="sm:w-1/3 text-center sm:text-left">
+              <span>
+                Showing{' '}
+                <strong className="text-slate-800 font-bold">
+                  {(page - 1) * pageSize + 1}
+                </strong>{' '}
+                to{' '}
+                <strong className="text-slate-800 font-bold">
+                  {Math.min(page * pageSize, filteredLeads.length)}
+                </strong>{' '}
+                of <strong className="text-slate-800 font-bold">{filteredLeads.length}</strong> leads
+              </span>
+            </div>
+
+            <div className="sm:w-1/3 flex items-center justify-center space-x-1.5">
+              <button
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                title="Previous page"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pNum) => {
+                if (
+                  totalPages > 6 &&
+                  pNum !== 1 &&
+                  pNum !== totalPages &&
+                  Math.abs(pNum - page) > 1
+                ) {
+                  if (pNum === 2 || pNum === totalPages - 1) {
+                    return (
+                      <span key={pNum} className="px-1 text-slate-400 select-none">
+                        ...
+                      </span>
+                    );
+                  }
+                  return null;
+                }
+
+                const isActive = pNum === page;
+                return (
+                  <button
+                    key={pNum}
+                    onClick={() => setPage(pNum)}
+                    className={`min-w-8 h-8 px-2.5 rounded-lg font-bold text-xs transition-all cursor-pointer ${isActive
+                        ? 'bg-[#00A389] text-white shadow-2xs'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                  >
+                    {pNum}
+                  </button>
+                );
+              })}
+
+              <button
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                title="Next page"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="hidden sm:block sm:w-1/3" />
           </div>
         )}
       </div>

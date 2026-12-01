@@ -4,11 +4,11 @@ import {
   Building2,
   Users,
   ArrowRight,
-  RefreshCw,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import type { GymItem, ProviderItem, LeadItem, CustomerItem } from '../types';
 import LeadBarChart from '../components/analysis/LeadBarChart';
+import { AnalysisPageSkeleton } from '../components/skeletons';
 import type {
   CityAnalysisData,
   CityProviderDetail,
@@ -310,67 +310,36 @@ export default function Analysis() {
       },
     ];
 
-    const sampleProviders: CityProviderDetail[] = providers.length > 0
-      ? providers.slice(0, 6).map((p, idx) => {
-          const pGyms = gyms.filter(
-            (g) =>
-              g.providerName === p.name ||
-              g.providerId === p.id ||
-              g.providerId === p._id ||
-              g.providerId === p.providerId
-          );
-          const pLeads = leads.filter((l) => l.providerName === p.name);
-          const convLeads = pLeads.filter(
-            (l) => l.status === 'Closed' || (l as any).status === 'CLOSED'
-          ).length;
-          const totLeads = pLeads.length || (idx === 0 ? 86 : idx === 1 ? 94 : idx === 2 ? 110 : 48);
-          const cLeads = convLeads || (idx === 0 ? 62 : idx === 1 ? 68 : idx === 2 ? 78 : 31);
-          const rev =
-            Math.round(cLeads * 2980 * filterMultiplier) ||
-            (idx === 0 ? 185000 : idx === 1 ? 210000 : idx === 2 ? 245000 : 115000);
+    const sampleProviders: CityProviderDetail[] = providers.slice(0, 6).map((p, idx) => {
+      const pGyms = gyms.filter(
+        (g) =>
+          g.providerName === p.name ||
+          g.providerId === p.id ||
+          g.providerId === p._id ||
+          g.providerId === p.providerId
+      );
+      const pLeads = leads.filter((l) => l.providerName === p.name);
+      const convLeads = pLeads.filter(
+        (l) => l.status === 'Closed' || (l as any).status === 'CLOSED'
+      ).length;
+      const totLeads = pLeads.length;
+      const cLeads = convLeads;
+      const rev = Math.round(cLeads * 2980 * filterMultiplier);
 
-          return {
-            id: p.id || p._id || p.providerId || `prov-${idx + 1}`,
-            providerName: p.name,
-            businessName: p.businessName || `${p.name} Fitness Enterprises`,
-            phone: p.phone,
-            email: p.email,
-            gymsCount: pGyms.length || p.gymsCount || 4,
-            totalLeads: totLeads,
-            convertedLeads: cLeads,
-            activeLeads: Math.max(0, totLeads - cLeads),
-            revenueThisMonth: rev,
-            status: p.status || (p.isActive ? 'Active' : 'Blocked'),
-          };
-        })
-      : [
-          {
-            id: '6694a1b8e2c4d901a8f93e21',
-            providerName: 'ISMAIL',
-            businessName: 'ISMAIL Fitness Enterprises',
-            phone: '+91 98765 43210',
-            email: 'ismail@gymon.in',
-            gymsCount: 4,
-            totalLeads: 86,
-            convertedLeads: 62,
-            activeLeads: 24,
-            revenueThisMonth: 185000,
-            status: 'Active',
-          },
-          {
-            id: '6aaa25410fa6f9d7620dc0cd',
-            providerName: 'Sarah Connor',
-            businessName: 'Powerhouse Gym Network',
-            phone: '+91 98765 43211',
-            email: 'sarah.connor@powerhouse.com',
-            gymsCount: 5,
-            totalLeads: 94,
-            convertedLeads: 68,
-            activeLeads: 26,
-            revenueThisMonth: 210000,
-            status: 'Active',
-          },
-        ];
+      return {
+        id: p.id || p._id || p.providerId || `prov-${idx + 1}`,
+        providerName: p.name,
+        businessName: p.businessName || `${p.name} Fitness Enterprises`,
+        phone: p.phone,
+        email: p.email,
+        gymsCount: pGyms.length || p.gymsCount || 0,
+        totalLeads: totLeads,
+        convertedLeads: cLeads,
+        activeLeads: Math.max(0, totLeads - cLeads),
+        revenueThisMonth: rev,
+        status: p.status || (p.isActive ? 'Active' : 'Blocked'),
+      };
+    });
 
     return baseCities.map((c) => {
       let pRev = c.monthlyRev;
@@ -488,32 +457,18 @@ export default function Analysis() {
     }
   }, [activeTab]);
 
+  if (isLoading) {
+    return <AnalysisPageSkeleton />;
+  }
+
   return (
     <div className="space-y-6 pb-12">
       {/* 1. Header Section */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
             Analytics & growth performance
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-            Provider performance, lead conversion, city performance and customer activity across the platform.
-          </p>
-        </div>
-
-        <div className="flex items-center space-x-2.5 shrink-0">
-          <button
-            onClick={loadData}
-            disabled={isLoading}
-            className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-[#00A389]' : 'text-slate-500'}`} />
-            <span>Sync live data</span>
-          </button>
-          <div className="flex items-center space-x-2 text-xs font-semibold text-slate-600 bg-white px-3.5 py-2 rounded-xl border border-slate-200 shadow-2xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Live · 15 Jul 2025</span>
-          </div>
         </div>
       </div>
 
@@ -561,7 +516,6 @@ export default function Analysis() {
               <span className="text-3xl font-bold text-slate-900 mt-2 block">
                 {baselineTotals.totalProvidersCount}
               </span>
-              <span className="text-xs text-slate-400 mt-1 block">Registered partners</span>
             </div>
 
             {/* Metric 2: Active Gyms */}
@@ -572,7 +526,6 @@ export default function Analysis() {
               <span className="text-3xl font-bold text-slate-900 mt-2 block">
                 {baselineTotals.totalGymsCount}
               </span>
-              <span className="text-xs text-slate-400 mt-1 block">Published to customers</span>
             </div>
 
             {/* Metric 3: Leads Generated */}
@@ -583,7 +536,6 @@ export default function Analysis() {
               <span className="text-3xl font-bold text-slate-900 mt-2 block">
                 {baselineTotals.totalLeadsCount.toLocaleString('en-IN')}
               </span>
-              <span className="text-xs text-slate-400 mt-1 block">Across all partner facilities</span>
             </div>
 
             {/* Metric 4: Converted Leads */}
@@ -594,12 +546,6 @@ export default function Analysis() {
               <span className="text-3xl font-bold text-slate-900 mt-2 block">
                 {baselineTotals.totalConvertedLeads.toLocaleString('en-IN')}
               </span>
-              <span className="text-xs text-[#00A389] font-semibold mt-1 block">
-                68.5% conversion
-              </span>
-              <div className="w-full bg-slate-100 h-1.5 rounded-full mt-2.5 overflow-hidden">
-                <div className="bg-[#00A389] h-full rounded-full" style={{ width: '68.5%' }} />
-              </div>
             </div>
           </div>
         ) : (
@@ -612,7 +558,6 @@ export default function Analysis() {
               <span className="text-3xl font-bold text-slate-900 mt-2 block">
                 {baselineTotals.totalCustomersCount.toLocaleString('en-IN')}
               </span>
-              <span className="text-xs text-slate-400 mt-1 block">Registered customer accounts</span>
             </div>
 
             {/* Customer Tab Metric 2 */}
@@ -623,12 +568,6 @@ export default function Analysis() {
               <span className="text-3xl font-bold text-slate-900 mt-2 block">
                 {baselineTotals.totalConvertedEntries.toLocaleString('en-IN')}
               </span>
-              <span className="text-xs text-[#00A389] font-semibold mt-1 block">
-                61.0% conversion
-              </span>
-              <div className="w-full bg-slate-100 h-1.5 rounded-full mt-2.5 overflow-hidden">
-                <div className="bg-[#00A389] h-full rounded-full" style={{ width: '61%' }} />
-              </div>
             </div>
 
             {/* Customer Tab Metric 3 */}
@@ -639,7 +578,6 @@ export default function Analysis() {
               <span className="text-3xl font-bold text-slate-900 mt-2 block">
                 ₹{baselineTotals.totalAmountSpent.toLocaleString('en-IN')}
               </span>
-              <span className="text-xs text-slate-400 mt-1 block">Platform lifetime gross</span>
             </div>
 
             {/* Customer Tab Metric 4 */}
@@ -650,7 +588,6 @@ export default function Analysis() {
               <span className="text-3xl font-bold text-slate-900 mt-2 block">
                 {baselineTotals.totalRequestedEntries.toLocaleString('en-IN')}
               </span>
-              <span className="text-xs text-slate-400 mt-1 block">Total passes generated</span>
             </div>
           </div>
         )}

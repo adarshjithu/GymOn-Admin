@@ -19,6 +19,7 @@ export interface IOpeningHour {
   open: string;
   close: string;
   isClosed?: boolean;
+  slotName?: string;
 }
 
 export interface IHoliday {
@@ -50,6 +51,7 @@ export interface IPriceHistoryRecord {
 export interface GymItem {
   id: string;
   _id?: string;
+  gymId?: string; // e.g. GN-G-26-00001
   gymName: string;
   slug: string;
   address: string;
@@ -62,9 +64,11 @@ export interface GymItem {
   priceHistory?: IPriceHistoryRecord[];
   changeReason?: string;
   description?: string;
+  gymRules?: string;
   photos?: string[];
   facilities?: string[];
   holidays?: IHoliday[];
+  holidayDates?: (Date | string | IHoliday)[];
   openingHours?: IOpeningHour[] | string;
   gpsLocation?: IGPSLocation;
   status: 'Live' | 'Draft' | 'Pending Review' | 'Deactivated' | 'APPROVED' | 'PENDING_APPROVAL' | 'REJECTED' | 'DRAFT';
@@ -197,13 +201,22 @@ export interface MasterCrowdLevel {
   createdOn: string;
 }
 
+export interface MasterBlogCategory {
+  id: string;
+  name: string;
+  status: 'Active' | 'Inactive';
+  createdOn: string;
+}
+
+export type AdminRole = 'super_admin' | 'sub_admin';
+
 export interface AdminUserItem {
   id: string;
   _id?: string;
   name: string;
   email: string;
   phone?: string;
-  role: 'Super Admin' | 'Sub Admin';
+  role: AdminRole;
   status: 'Active' | 'Inactive';
   lastActive?: string;
   createdAt?: string;
@@ -302,4 +315,64 @@ export interface BlogListResponse {
     published: number;
     draft: number;
   };
+}
+
+export interface FaqItem {
+  id: string;
+  _id?: string;
+  question: string;
+  answer: string;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface FaqListResponse {
+  faqs: FaqItem[];
+  pagination?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  counts: {
+    total: number;
+    active: number;
+    inactive: number;
+  };
+}
+
+export interface ContactMessageItem {
+  id: string;
+  _id?: string;
+  name: string;
+  email: string;
+  message: string;
+  isResolved: boolean;
+  resolvedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ContactListResponse {
+  contacts: ContactMessageItem[];
+  pagination?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  counts: {
+    total: number;
+    pending: number;
+    resolved: number;
+  };
+}
+
+export interface GymOnContactInfo {
+  id?: string;
+  email: string;
+  phone: string;
+  location: string;
+  updatedAt?: string;
 }

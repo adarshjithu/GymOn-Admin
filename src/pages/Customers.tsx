@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   Search,
   Download,
@@ -20,10 +21,12 @@ import {
   Copy,
   ShieldCheck,
   AlertTriangle,
-  Loader2,
+  ChevronDown,
+  RotateCcw,
 } from 'lucide-react';
 import type { CustomerItem } from '../types';
 import { adminApi } from '../api/adminApi';
+import { CustomersListSkeleton, CustomerDetailsSkeleton } from '../components/skeletons';
 
 export default function Customers() {
   const { customerId } = useParams<{ customerId?: string }>();
@@ -56,6 +59,13 @@ export default function Customers() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [cityFilter, setCityFilter] = useState(passedCityFilter || 'All');
+  const [phoneStatusFilter, setPhoneStatusFilter] = useState<'All' | 'Edited' | 'Original'>('All');
+  const [activityFilter, setActivityFilter] = useState<'All' | 'High' | 'Medium' | 'Low'>('All');
+  const [providerFilter, setProviderFilter] = useState('All');
+  const [gymFilter, setGymFilter] = useState('All');
+  const [sortBy, setSortBy] = useState<
+    'enquiries_desc' | 'enquiries_asc' | 'name_asc' | 'name_desc' | 'recent'
+  >('enquiries_desc');
   const [mobileTab, setMobileTab] = useState<'list' | 'details'>('list');
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
@@ -160,19 +170,211 @@ export default function Customers() {
     );
   };
 
-  const filteredCustomers = (customers || []).filter((c) => {
-    const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      q === '' ||
-      c.name.toLowerCase().includes(q) ||
-      c.phone.includes(q) ||
-      (c.originalPhone && c.originalPhone.includes(q)) ||
-      c.email.toLowerCase().includes(q);
+  // Extract unique providers dynamically from customers' enquiry histories
+  const availableProviders = useMemo(() => {
+    const set = new Set<string>();
+    customers.forEach((c) => {
+      (c.enquiryHistory || []).forEach((e) => {
+        if (e.providerName && e.providerName.trim()) {
+          set.add(e.providerName.trim());
+        }
+      });
+    });
+    return Array.from(set).sort();
+  }, [customers]);
 
-    const matchesCity = cityFilter === 'All' || c.city === cityFilter;
+  // Extract unique gyms dynamically (optionally filtered by provider)
+  const availableGyms = useMemo(() => {
+    const set = new Set<string>();
+    customers.forEach((c) => {
+      (c.enquiryHistory || []).forEach((e) => {
+        if (
+          e.gymName &&
+          e.gymName.trim() &&
+          (providerFilter === 'All' || e.providerName === providerFilter)
+        ) {
+          set.add(e.gymName.trim());
+        }
+      });
+    });
+    return Array.from(set).sort();
+  }, [customers, providerFilter]);
 
-    return matchesSearch && matchesCity;
-  });
+  // Reset gym filter if selected gym is not in available gyms when provider changes
+  useEffect(() => {
+    if (gymFilter !== 'All' && !availableGyms.includes(gymFilter)) {
+      setGymFilter('All');
+    }
+  }, [providerFilter, availableGyms, gymFilter]);
+
+  const editedPhoneCount = useMemo(() => {
+    return customers.filter((c) => isCustomerPhoneEdited(c)).length;
+  }, [customers]);
+
+  const highActivityCount = useMemo(() => {
+    return customers.filter((c) => (c.enquiriesCount || 0) >= 10).length;
+  }, [customers]);
+
+  const filteredCustomers = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+
+    const result = (customers || []).filter((c) => {
+      // 1. Search filter
+      if (q) {
+        const matchName = (c.name || '').toLowerCase().includes(q);
+        const matchPhone = (c.phone || '').includes(q);
+        const matchOrigPhone = c.originalPhone ? c.originalPhone.includes(q) : false;
+        const matchEditedPhone = c.editedPhone ? c.editedPhone.includes(q) : false;
+        const matchEmail = (c.email || '').toLowerCase().includes(q);
+
+        if (!matchName && !matchPhone && !matchOrigPhone && !matchEditedPhone && !matchEmail) {
+          return false;
+        }
+      }
+
+      // 2. City Filter (active if from city-analysis, otherwise All)
+      if (cityFilter !== 'All' && c.city && c.city !== cityFilter) {
+        return false;
+      }
+
+      // 3. Phone Status Filter
+      if (phoneStatusFilter === 'Edited' && !isCustomerPhoneEdited(c)) {
+        return false;
+      }
+      if (phoneStatusFilter === 'Original' && isCustomerPhoneEdited(c)) {
+        return false;
+      }
+
+      // 4. Activity Filter
+      const count = c.enquiriesCount || 0;
+      if (activityFilter === 'High' && count < 10) return false;
+      if (activityFilter === 'Medium' && (count < 5 || count >= 10)) return false;
+      if (activityFilter === 'Low' && count >= 5) return false;
+
+      // 5. Provider Filter
+      if (providerFilter !== 'All') {
+        const hasProvider = (c.enquiryHistory || []).some(
+          (e) => e.providerName?.toLowerCase() === providerFilter.toLowerCase()
+        );
+        if (!hasProvider) return false;
+      }
+
+      // 6. Gym Facility Filter
+      if (gymFilter !== 'All') {
+        const hasGym = (c.enquiryHistory || []).some(
+          (e) => e.gymName?.toLowerCase() === gymFilter.toLowerCase()
+        );
+        if (!hasGym) return false;
+      }
+
+      return true;
+    });
+
+    // Sorting
+    return [...result].sort((a, b) => {
+      if (sortBy === 'enquiries_desc') {
+        return (b.enquiriesCount || 0) - (a.enquiriesCount || 0);
+      }
+      if (sortBy === 'enquiries_asc') {
+        return (a.enquiriesCount || 0) - (b.enquiriesCount || 0);
+      }
+      if (sortBy === 'name_asc') {
+        return a.name.localeCompare(b.name);
+      }
+      if (sortBy === 'name_desc') {
+        return b.name.localeCompare(a.name);
+      }
+      return 0;
+    });
+  }, [
+    customers,
+    searchQuery,
+    cityFilter,
+    phoneStatusFilter,
+    activityFilter,
+    providerFilter,
+    gymFilter,
+    sortBy,
+  ]);
+
+  const isFiltered =
+    searchQuery.trim() !== '' ||
+    phoneStatusFilter !== 'All' ||
+    activityFilter !== 'All' ||
+    providerFilter !== 'All' ||
+    gymFilter !== 'All' ||
+    sortBy !== 'enquiries_desc';
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setPhoneStatusFilter('All');
+    setActivityFilter('All');
+    setProviderFilter('All');
+    setGymFilter('All');
+    setSortBy('enquiries_desc');
+  };
+
+  // Sync selectedCustomer when filtered list changes (split screen view)
+  useEffect(() => {
+    if (!customerId && filteredCustomers.length > 0) {
+      if (!selectedCustomer || !filteredCustomers.some((c) => c.id === selectedCustomer.id)) {
+        setSelectedCustomer(filteredCustomers[0]!);
+      }
+    } else if (!customerId && filteredCustomers.length === 0) {
+      setSelectedCustomer(null);
+    }
+  }, [filteredCustomers, customerId, selectedCustomer]);
+
+  const handleExportCSV = () => {
+    if (filteredCustomers.length === 0) {
+      toast.error('No customers match the current filters to export.');
+      return;
+    }
+
+    const headers = [
+      'Customer ID',
+      'Customer Name',
+      'Current Phone',
+      'Original Phone',
+      'Phone Status',
+      'Phone Edited By',
+      'Email',
+      'Total Enquiries',
+      'Last Enquiry',
+      'Joined Date',
+    ];
+
+    const rows = filteredCustomers.map((c) => [
+      `"${c.id || ''}"`,
+      `"${(c.name || '').replace(/"/g, '""')}"`,
+      `"${c.editedPhone || c.phone || ''}"`,
+      `"${c.originalPhone || c.phone || ''}"`,
+      `"${isCustomerPhoneEdited(c) ? 'Edited' : 'Original'}"`,
+      `"${c.phoneEditedBy || ''}"`,
+      `"${c.email || ''}"`,
+      c.enquiriesCount || 0,
+      `"${c.lastEnquiry || ''}"`,
+      `"${c.joinedOn || ''}"`,
+    ]);
+
+    const csvContent =
+      '\uFEFF' +
+      [headers.join(','), ...rows.map((row) => row.join(','))].join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute(
+      'download',
+      `gymon_customers_${new Date().toISOString().slice(0, 10)}.csv`
+    );
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${filteredCustomers.length} customers to CSV!`);
+  };
 
   const handleSelectCustomer = (cust: CustomerItem) => {
     setSelectedCustomer(cust);
@@ -192,10 +394,9 @@ export default function Customers() {
       );
       setSelectedCustomer(updated);
       setIsEditPhoneModalOpen(false);
-      setFeedbackMessage('Customer phone number updated successfully!');
-      setTimeout(() => setFeedbackMessage(null), 3500);
+      toast.success('Customer phone number updated successfully!');
     } catch (err: any) {
-      alert(err?.message || 'Failed to update customer phone.');
+      toast.error(err?.message || 'Failed to update customer phone.');
     }
   };
 
@@ -204,14 +405,7 @@ export default function Customers() {
   // =========================================================================
   if (customerId) {
     if (isLoading) {
-      return (
-        <div className="py-24 flex flex-col items-center justify-center space-y-3">
-          <Loader2 className="w-8 h-8 text-[#00A389] animate-spin" />
-          <p className="text-xs font-semibold text-slate-500">
-            Loading customer details...
-          </p>
-        </div>
-      );
+      return <CustomerDetailsSkeleton />;
     }
 
     if (!selectedCustomer) {
@@ -254,13 +448,13 @@ export default function Customers() {
     const preferredGym =
       selectedCustomer.enquiryHistory && selectedCustomer.enquiryHistory.length > 0
         ? selectedCustomer.enquiryHistory[0].gymName
-        : 'Iron Fitness';
+        : '—';
     const preferredProvider =
       selectedCustomer.enquiryHistory && selectedCustomer.enquiryHistory.length > 0
         ? selectedCustomer.enquiryHistory[0].providerName
-        : 'ISMAIL';
+        : '—';
     const customerCity =
-      selectedCustomer.city || fromCityName || 'Kochi';
+      selectedCustomer.city || fromCityName || '—';
     const isEdited = isCustomerPhoneEdited(selectedCustomer);
 
     return (
@@ -435,7 +629,9 @@ export default function Customers() {
               {preferredGym}
             </div>
             <p className="text-[11px] font-semibold text-slate-500 mt-1 truncate">
-              Provider: {preferredProvider}
+              {preferredProvider && preferredProvider !== '—'
+                ? `Provider: ${preferredProvider}`
+                : 'No provider history'}
             </p>
           </div>
 
@@ -671,14 +867,9 @@ export default function Customers() {
           <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
             <div className="bg-white rounded-3xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
               <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-black text-slate-900 tracking-tight">
-                    Edit Mobile Number
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Update customer mobile number while retaining before-editing number
-                  </p>
-                </div>
+                <h3 className="text-base font-black text-slate-900 tracking-tight">
+                  Edit Mobile Number
+                </h3>
                 <button
                   onClick={() => setIsEditPhoneModalOpen(false)}
                   className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
@@ -735,9 +926,6 @@ export default function Customers() {
                     <option value="customer">Customer</option>
                     <option value="admin">Admin</option>
                   </select>
-                  <p className="text-[10px] text-slate-400 mt-1">
-                    This will appear as &quot;Mobile no. Edited by {editedByInput}&quot;.
-                  </p>
                 </div>
               </div>
 
@@ -766,15 +954,31 @@ export default function Customers() {
   // =========================================================================
   // VIEW B: CUSTOMERS SPLIT SCREEN VIEW (/customers)
   // =========================================================================
+  if (isLoading) {
+    return <CustomersListSkeleton />;
+  }
+
   return (
     <div className="space-y-5">
-      {/* Title & Spec Tag */}
-      <div className="flex items-center justify-between">
+      {/* Title & Actions Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
             Customers
           </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            Manage registered customer profiles, track contact info history, and view facility enquiry patterns.
+          </p>
         </div>
+
+        <button
+          onClick={handleExportCSV}
+          className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 hover:border-slate-300 flex items-center space-x-1.5 cursor-pointer shadow-2xs shrink-0 self-start sm:self-auto transition-colors"
+          title="Export filtered customers to CSV"
+        >
+          <Download className="h-3.5 w-3.5 text-slate-500" />
+          <span>Export CSV</span>
+        </button>
       </div>
 
       {/* Success Notification Banner */}
@@ -793,45 +997,192 @@ export default function Customers() {
         </div>
       )}
 
-      {/* Top Filter Bar (SA-007) */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      {/* Background City Origin Filter Indicator (shown only if arriving from City Analysis) */}
+      {cityFilter !== 'All' && (
+        <div className="bg-teal-50 border border-teal-200/80 rounded-2xl p-3 px-4 flex items-center justify-between text-xs text-teal-900 font-medium">
+          <span>
+            Filtered by City: <strong className="font-bold text-[#008f77]">{cityFilter}</strong>
+          </span>
+          <button
+            onClick={() => setCityFilter('All')}
+            className="px-2.5 py-1 rounded-lg bg-white border border-teal-200 text-teal-800 text-[11px] font-bold hover:bg-teal-50 cursor-pointer shadow-2xs transition-colors"
+          >
+            Show All Cities
+          </button>
+        </div>
+      )}
+
+      {/* COMPREHENSIVE FILTER CARD */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-4">
         {/* Search Input */}
-        <div className="flex-1 relative">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <div className="relative">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by name, current or original mobile..."
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#00A389] focus:bg-white transition-all"
+            placeholder="Search by customer name, email, current or original mobile number..."
+            className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-10 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#00A389] focus:bg-white transition-all font-medium"
           />
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+              title="Clear search"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center space-x-2">
-          {/* City Filter */}
-          <div className="flex-1 sm:flex-none flex items-center space-x-1.5 text-xs text-slate-600 font-medium">
-            <span className="hidden xs:inline">City:</span>
-            <select
-              value={cityFilter}
-              onChange={(e) => setCityFilter(e.target.value)}
-              className="w-full sm:w-auto bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#00A389]"
-            >
-              <option value="All">All Cities</option>
-              <option value="Kochi">Kochi</option>
-              <option value="Thrissur">Thrissur</option>
-              <option value="Calicut">Calicut</option>
-              <option value="Trivandrum">Trivandrum</option>
-            </select>
+        {/* Filter Dropdowns Grid: 4 columns */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {/* PROVIDER */}
+          <div>
+            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
+              PROVIDER
+            </label>
+            <div className="relative">
+              <select
+                value={providerFilter}
+                onChange={(e) => setProviderFilter(e.target.value)}
+                className="w-full appearance-none bg-slate-50 border border-slate-200 rounded-xl px-3.5 pr-8 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#00A389] focus:bg-white cursor-pointer hover:border-slate-300 transition-colors"
+              >
+                <option value="All">All providers</option>
+                {availableProviders.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
 
-          {/* Export Button */}
-          <button
-            onClick={() => alert('Exporting customers data to CSV...')}
-            className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center space-x-1.5 cursor-pointer shrink-0"
-          >
-            <Download className="h-3.5 w-3.5 text-slate-500" />
-            <span className="hidden xs:inline">Export</span>
-          </button>
+          {/* GYM FACILITY */}
+          <div>
+            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
+              GYM FACILITY
+            </label>
+            <div className="relative">
+              <select
+                value={gymFilter}
+                onChange={(e) => setGymFilter(e.target.value)}
+                className="w-full appearance-none bg-slate-50 border border-slate-200 rounded-xl px-3.5 pr-8 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#00A389] focus:bg-white cursor-pointer hover:border-slate-300 transition-colors"
+              >
+                <option value="All">
+                  {providerFilter === 'All' ? 'All gyms' : `All gyms under ${providerFilter}`}
+                </option>
+                {availableGyms.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+
+          {/* PHONE STATUS */}
+          <div>
+            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
+              PHONE STATUS
+            </label>
+            <div className="relative">
+              <select
+                value={phoneStatusFilter}
+                onChange={(e) => setPhoneStatusFilter(e.target.value as any)}
+                className="w-full appearance-none bg-slate-50 border border-slate-200 rounded-xl px-3.5 pr-8 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#00A389] focus:bg-white cursor-pointer hover:border-slate-300 transition-colors"
+              >
+                <option value="All">All Phone Records</option>
+                <option value="Edited">Edited Numbers ({editedPhoneCount})</option>
+                <option value="Original">Original / Unedited Only</option>
+              </select>
+              <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+
+          {/* SORT BY */}
+          <div>
+            <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
+              SORT BY
+            </label>
+            <div className="relative">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                className="w-full appearance-none bg-slate-50 border border-slate-200 rounded-xl px-3.5 pr-8 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-[#00A389] focus:bg-white cursor-pointer hover:border-slate-300 transition-colors"
+              >
+                <option value="enquiries_desc">Most Enquiries</option>
+                <option value="enquiries_asc">Least Enquiries</option>
+                <option value="name_asc">Name (A - Z)</option>
+                <option value="name_desc">Name (Z - A)</option>
+                <option value="recent">Recently Active</option>
+              </select>
+              <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Filter Pills + Reset Action */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">
+              QUICK FILTERS:
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setPhoneStatusFilter('All');
+                setActivityFilter('All');
+              }}
+              className={`px-3 py-1 rounded-xl text-xs transition-colors cursor-pointer border ${
+                phoneStatusFilter === 'All' && activityFilter === 'All'
+                  ? 'bg-slate-900 text-white border-slate-900 font-semibold shadow-2xs'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 font-medium'
+              }`}
+            >
+              All Customers ({customers.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setPhoneStatusFilter((prev) => (prev === 'Edited' ? 'All' : 'Edited'))
+              }
+              className={`px-3 py-1 rounded-xl text-xs transition-colors cursor-pointer border ${
+                phoneStatusFilter === 'Edited'
+                  ? 'bg-[#00A389] text-white border-[#00A389] font-semibold shadow-2xs'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 font-medium'
+              }`}
+            >
+              Edited Phone ({editedPhoneCount})
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setActivityFilter((prev) => (prev === 'High' ? 'All' : 'High'))
+              }
+              className={`px-3 py-1 rounded-xl text-xs transition-colors cursor-pointer border ${
+                activityFilter === 'High'
+                  ? 'bg-slate-900 text-white border-slate-900 font-semibold shadow-2xs'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 font-medium'
+              }`}
+            >
+              10+ Enquiries ({highActivityCount})
+            </button>
+          </div>
+
+          {isFiltered && (
+            <button
+              onClick={handleResetFilters}
+              className="inline-flex items-center space-x-1.5 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Reset all filters</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1161,14 +1512,9 @@ export default function Customers() {
           <div className="bg-white rounded-3xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-black text-slate-900 tracking-tight">
-                  Edit Mobile Number
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Update customer mobile number while retaining before-editing number
-                </p>
-              </div>
+              <h3 className="text-base font-black text-slate-900 tracking-tight">
+                Edit Mobile Number
+              </h3>
               <button
                 onClick={() => setIsEditPhoneModalOpen(false)}
                 className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
@@ -1226,9 +1572,6 @@ export default function Customers() {
                   <option value="customer">Customer</option>
                   <option value="admin">Admin</option>
                 </select>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  This will appear as &quot;Mobile no. Edited by {editedByInput}&quot;.
-                </p>
               </div>
             </div>
 

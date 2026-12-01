@@ -28,6 +28,7 @@ export default function Header({
     if (p.startsWith('/leads') || p.startsWith('/customer-leads')) return 'Customer Leads';
     if (p.startsWith('/customers')) return 'Customers';
     if (p.startsWith('/blogs')) return 'Blogs';
+    if (p.startsWith('/faqs')) return 'FAQs';
     if (p.startsWith('/master-data')) return 'Master Data';
     if (p.startsWith('/admins') || p.startsWith('/admin-users')) return 'Admin Users';
     return 'Dashboard';
@@ -60,23 +61,16 @@ export default function Header({
           >
             <div
               className={`h-8 w-8 sm:h-9 sm:w-9 rounded-full text-white font-bold text-xs flex items-center justify-center shadow-xs shrink-0 transition-transform group-hover:scale-105 ${
-                currentAdmin.role === 'Super Admin'
+                currentAdmin.role === 'super_admin'
                   ? 'bg-gradient-to-tr from-[#00A389] to-[#00C49F]'
                   : 'bg-gradient-to-tr from-blue-600 to-indigo-600'
               }`}
             >
               {currentAdmin.name.slice(0, 2).toUpperCase()}
             </div>
-            <div className="hidden sm:flex flex-col text-left">
+            <div className="hidden sm:block text-left">
               <span className="text-xs font-bold text-slate-900 leading-tight">
                 {currentAdmin.name}
-              </span>
-              <span
-                className={`text-[10px] font-bold ${
-                  currentAdmin.role === 'Super Admin' ? 'text-[#00A389]' : 'text-blue-600'
-                }`}
-              >
-                {currentAdmin.role}
               </span>
             </div>
             <ChevronDown className="h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 transition-colors hidden sm:block" />
@@ -98,7 +92,7 @@ export default function Header({
                     {currentAdmin.name} ({currentAdmin.email})
                   </div>
                   <div className="text-[11px] text-slate-500 font-semibold mt-0.5 flex items-center space-x-1">
-                    {currentAdmin.role === 'Super Admin' ? (
+                    {currentAdmin.role === 'super_admin' ? (
                       <span className="text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md font-bold text-[10px]">
                         Super Admin (Full Access)
                       </span>
@@ -117,11 +111,11 @@ export default function Header({
                 <div className="space-y-1">
                   <button
                     onClick={() => {
-                      switchRole('Super Admin');
+                      switchRole('super_admin');
                       setIsProfileOpen(false);
                     }}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
-                      currentAdmin.role === 'Super Admin'
+                      currentAdmin.role === 'super_admin'
                         ? 'bg-teal-50 text-teal-800 font-bold border border-teal-200'
                         : 'text-slate-700 hover:bg-slate-50'
                     }`}
@@ -130,16 +124,16 @@ export default function Header({
                       <ShieldAlert className="h-4 w-4 text-[#00A389]" />
                       <span>Super Admin</span>
                     </div>
-                    {currentAdmin.role === 'Super Admin' && <Check className="h-3.5 w-3.5 text-[#00A389]" />}
+                    {currentAdmin.role === 'super_admin' && <Check className="h-3.5 w-3.5 text-[#00A389]" />}
                   </button>
 
                   <button
                     onClick={() => {
-                      switchRole('Sub Admin');
+                      switchRole('sub_admin');
                       setIsProfileOpen(false);
                     }}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
-                      currentAdmin.role === 'Sub Admin'
+                      currentAdmin.role === 'sub_admin'
                         ? 'bg-blue-50 text-blue-800 font-bold border border-blue-200'
                         : 'text-slate-700 hover:bg-slate-50'
                     }`}
@@ -148,12 +142,12 @@ export default function Header({
                       <ShieldCheck className="h-4 w-4 text-blue-600" />
                       <span>Sub Admin</span>
                     </div>
-                    {currentAdmin.role === 'Sub Admin' && <Check className="h-3.5 w-3.5 text-blue-600" />}
+                    {currentAdmin.role === 'sub_admin' && <Check className="h-3.5 w-3.5 text-blue-600" />}
                   </button>
                 </div>
 
                 <p className="text-[10px] text-slate-400 px-2 leading-tight">
-                  {currentAdmin.role === 'Super Admin'
+                  {currentAdmin.role === 'super_admin'
                     ? 'Super Admin can view & manage Admin Users menu and add Sub Admins.'
                     : 'Sub Admin mode: Admin Users menu is hidden and /admins is restricted.'}
                 </p>

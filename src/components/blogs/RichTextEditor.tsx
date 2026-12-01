@@ -491,7 +491,7 @@ export default function RichTextEditor({
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Display Text (optional)</label>
+                <label className="block font-bold text-slate-700 mb-1">Display Text</label>
                 <input
                   type="text"
                   value={linkText}
@@ -502,7 +502,7 @@ export default function RichTextEditor({
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Destination URL (required)</label>
+                <label className="block font-bold text-slate-700 mb-1">Destination URL *</label>
                 <input
                   type="url"
                   value={linkUrl}
@@ -553,7 +553,6 @@ export default function RichTextEditor({
                   <span className="font-semibold text-slate-700 text-xs">
                     {isUploadingImage ? 'Uploading image...' : 'Click to select image file'}
                   </span>
-                  <span className="text-[10px] text-slate-400 mt-0.5">PNG, JPG, WebP up to 10MB</span>
                   <input
                     type="file"
                     accept="image/*"

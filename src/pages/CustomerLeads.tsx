@@ -1,15 +1,19 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   Search,
   Download,
   X,
   ArrowLeft,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Check,
 } from 'lucide-react';
 import type { LeadItem, GymItem } from '../types';
 import { adminApi } from '../api/adminApi';
+import { CustomerLeadsSkeleton } from '../components/skeletons';
 
 export default function CustomerLeads() {
   const navigate = useNavigate();
@@ -19,10 +23,11 @@ export default function CustomerLeads() {
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [allGyms, setAllGyms] = useState<GymItem[]>([]);
   const [selectedLead, setSelectedLead] = useState<LeadItem | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [fromDate, setFromDate] = useState('2025-07-01');
-  const [tillDate, setTillDate] = useState('2025-07-31');
-  const [activeQuickRange, setActiveQuickRange] = useState<string>('month');
+  const [fromDate, setFromDate] = useState('');
+  const [tillDate, setTillDate] = useState('');
+  const [activeQuickRange, setActiveQuickRange] = useState<string>('all');
   const [cityFilter, setCityFilter] = useState('All');
   const [providerFilter, setProviderFilter] = useState(initialProviderParam);
   const [gymFilter, setGymFilter] = useState(initialGymParam);
@@ -39,6 +44,7 @@ export default function CustomerLeads() {
 
   const fetchLeads = async () => {
     try {
+      setIsLoading(true);
       const [lRes, gRes] = await Promise.all([
         adminApi.getLeads(),
         adminApi.getGyms().catch(() => ({ gyms: [] })),
@@ -50,6 +56,8 @@ export default function CustomerLeads() {
     } catch (err) {
       console.error(err);
       setLeads([]);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -61,33 +69,93 @@ export default function CustomerLeads() {
     try {
       const updated = await adminApi.updateLeadStatus(leadId, newStatus);
       adminApi.addActivityLog('Updated Lead Status', `Lead for ${updated.customerName} set to ${newStatus}`);
-      setFeedback(`Lead status updated to "${newStatus}"!`);
+      toast.success(`Lead status updated to "${newStatus}"!`);
       setSelectedLead(updated);
       fetchLeads();
-      setTimeout(() => setFeedback(null), 3000);
     } catch (err: any) {
-      alert(err?.message || 'Failed to update lead');
+      toast.error(err?.message || 'Failed to update lead');
     }
   };
 
-  // Dynamic filter options based on available leads
-  const availableCities = useMemo(() => {
-    const set = new Set<string>();
-    leads.forEach((l) => {
-      if (l.gymCity) set.add(l.gymCity);
-    });
-    ['San Francisco', 'Dallas', 'Denver', 'Kochi', 'Thrissur', 'Trivandrum'].forEach((c) => set.add(c));
-    return Array.from(set);
-  }, [leads]);
+  const formatIsoDate = (d: Date) => {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const handleQuickRange = (range: 'all' | 'today' | 'yesterday' | '7days' | 'month') => {
+    setActiveQuickRange(range);
+    const now = new Date();
+
+    if (range === 'all') {
+      setFromDate('');
+      setTillDate('');
+      return;
+    }
+
+    if (range === 'today') {
+      const todayStr = formatIsoDate(now);
+      setFromDate(todayStr);
+      setTillDate(todayStr);
+      return;
+    }
+
+    if (range === 'yesterday') {
+      const y = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+      const yStr = formatIsoDate(y);
+      setFromDate(yStr);
+      setTillDate(yStr);
+      return;
+    }
+
+    if (range === '7days') {
+      const past7 = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+      setFromDate(formatIsoDate(past7));
+      setTillDate(formatIsoDate(now));
+      return;
+    }
+
+    if (range === 'month') {
+      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+      const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      setFromDate(formatIsoDate(firstDay));
+      setTillDate(formatIsoDate(lastDay));
+      return;
+    }
+  };
+
+  const handleResetFilters = () => {
+    setFromDate('');
+    setTillDate('');
+    setActiveQuickRange('all');
+    setSearchQuery('');
+    setCityFilter('All');
+    setProviderFilter('All');
+    setGymFilter('All');
+    setStatusFilter('All');
+  };
+
+  const isAnyFilterActive = Boolean(
+    fromDate ||
+    tillDate ||
+    searchQuery ||
+    providerFilter !== 'All' ||
+    gymFilter !== 'All' ||
+    statusFilter !== 'All'
+  );
 
   const availableProviders = useMemo(() => {
     const set = new Set<string>();
     leads.forEach((l) => {
       if (l.providerName) set.add(l.providerName);
     });
-    ['Sarah Connor', 'Alex Morgan', 'ISMAIL', 'ABC Fitness Pvt Ltd', 'Power Club'].forEach((p) => set.add(p));
-    return Array.from(set);
-  }, [leads]);
+    allGyms.forEach((g) => {
+      const pName = g.providerName || (g as any).provider?.name;
+      if (pName) set.add(pName);
+    });
+    return Array.from(set).sort();
+  }, [leads, allGyms]);
 
   // Set of gyms belonging to selected provider
   const providerGymsSet = useMemo(() => {
@@ -108,10 +176,6 @@ export default function CustomerLeads() {
         if (l.gymName) set.add(l.gymName.toLowerCase().trim());
       }
     });
-
-    if (pLower.includes('ismail')) {
-      ['iron fitness', 'power fitness', 'urban edge gym & crossfit', 'spartan hardcore fitness', 'velocity athletic lab', 'olympus gym & spa'].forEach((g) => set.add(g));
-    }
 
     return set;
   }, [allGyms, leads, providerFilter]);
@@ -134,24 +198,12 @@ export default function CustomerLeads() {
           if (l.gymName) set.add(l.gymName);
         }
       });
-      if (pLower.includes('ismail')) {
-        ['Iron Fitness', 'Power Fitness', 'Urban Edge Gym & CrossFit', 'Spartan Hardcore Fitness', 'Velocity Athletic Lab', 'Olympus Gym & Spa'].forEach((g) => set.add(g));
-      }
     } else {
       allGyms.forEach((g) => { if (g.gymName) set.add(g.gymName); });
       leads.forEach((l) => { if (l.gymName) set.add(l.gymName); });
-      [
-        'Urban Edge Gym & CrossFit',
-        'Spartan Hardcore Fitness',
-        'Apex Performance Gym',
-        'Iron Fitness',
-        'Power Fitness',
-        'Gold Gym',
-        'Velocity Athletic Lab',
-      ].forEach((g) => set.add(g));
     }
 
-    return Array.from(set);
+    return Array.from(set).sort();
   }, [leads, allGyms, providerFilter]);
 
   // Filter leads by search, date, city, provider, gym, status
@@ -245,10 +297,26 @@ export default function CustomerLeads() {
     });
   }, [leads, searchQuery, statusFilter, providerFilter, gymFilter, cityFilter, fromDate, tillDate]);
 
+  // Pagination state (10 count)
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
+
+  // Reset page whenever any filter changes
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, fromDate, tillDate, cityFilter, providerFilter, gymFilter, statusFilter, activeQuickRange]);
+
+  // Paginated slice for current page (10 per page)
+  const paginatedLeads = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredLeads.slice(start, start + pageSize);
+  }, [filteredLeads, page, pageSize]);
+
   // Working CSV Export Functionality
   const handleExportCSV = () => {
     if (filteredLeads.length === 0) {
-      alert('No customer leads match the current filters to export.');
+      toast.error('No customer leads match the current filters to export.');
       return;
     }
 
@@ -297,9 +365,12 @@ export default function CustomerLeads() {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    setFeedback(`Successfully exported ${filteredLeads.length} customer leads to CSV!`);
-    setTimeout(() => setFeedback(null), 3500);
+    toast.success(`Successfully exported ${filteredLeads.length} customer leads to CSV!`);
   };
+
+  if (isLoading) {
+    return <CustomerLeadsSkeleton />;
+  }
 
   return (
     <div className="space-y-5">
@@ -331,23 +402,27 @@ export default function CustomerLeads() {
       </div>
 
       {/* Title & Export Action */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Customer leads
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            Customer Leads
           </h1>
           {gymFilter !== 'All' ? (
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
               Filtered for gym <strong className="text-[#00A389]">{gymFilter}</strong>
               {providerFilter !== 'All' && (
                 <span> under partner provider <strong className="text-[#00A389]">{providerFilter}</strong></span>
               )}
             </p>
           ) : providerFilter !== 'All' ? (
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
               Filtered for partner provider <strong className="text-[#00A389]">{providerFilter}</strong>
             </p>
-          ) : null}
+          ) : (
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
+              Track customer visit requests, walk-in inquiries, and conversions.
+            </p>
+          )}
         </div>
 
         <button
@@ -418,7 +493,7 @@ export default function CustomerLeads() {
 
       {/* FILTER CARD */}
       <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs space-y-4">
-        {/* Row 1: FROM DATE, TILL DATE, CITY */}
+        {/* Row 1: FROM DATE, TILL DATE, STATUS */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* FROM DATE */}
           <div>
@@ -452,31 +527,30 @@ export default function CustomerLeads() {
             />
           </div>
 
-          {/* CITY */}
+          {/* STATUS */}
           <div>
             <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1.5">
-              CITY
+              STATUS
             </label>
             <div className="relative">
               <select
-                value={cityFilter}
-                onChange={(e) => setCityFilter(e.target.value)}
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
                 className="w-full appearance-none bg-white border border-slate-200 rounded-xl px-3.5 pr-8 py-2 text-xs font-medium text-slate-700 focus:outline-hidden focus:border-[#00A389] cursor-pointer hover:border-slate-300"
               >
-                <option value="All">All cities</option>
-                {availableCities.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
+                <option value="All">All statuses</option>
+                <option value="New">New</option>
+                <option value="Contacted">Contacted</option>
+                <option value="Closed">Closed</option>
+                <option value="Viewed">Viewed</option>
               </select>
               <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
         </div>
 
-        {/* Row 2: PROVIDER, GYM, STATUS */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* Row 2: PROVIDER, GYM */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* PROVIDER */}
           <div>
             <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1.5">
@@ -522,27 +596,6 @@ export default function CustomerLeads() {
               <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
-
-          {/* STATUS */}
-          <div>
-            <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1.5">
-              STATUS
-            </label>
-            <div className="relative">
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full appearance-none bg-white border border-slate-200 rounded-xl px-3.5 pr-8 py-2 text-xs font-medium text-slate-700 focus:outline-hidden focus:border-[#00A389] cursor-pointer hover:border-slate-300"
-              >
-                <option value="All">All</option>
-                <option value="New">New</option>
-                <option value="Contacted">Contacted</option>
-                <option value="Closed">Closed</option>
-                <option value="Viewed">Viewed</option>
-              </select>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          </div>
         </div>
 
         {/* Row 3: QUICK RANGE */}
@@ -552,44 +605,43 @@ export default function CustomerLeads() {
           </span>
           <button
             type="button"
-            onClick={() => {
-              setFromDate('2025-07-15');
-              setTillDate('2025-07-15');
-              setActiveQuickRange('today');
-            }}
+            onClick={() => handleQuickRange('all')}
+            className={`px-3 py-1 rounded-xl text-xs font-medium transition-colors cursor-pointer border ${
+              activeQuickRange === 'all'
+                ? 'bg-slate-900 text-white border-slate-900 font-semibold shadow-2xs'
+                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            All Leads
+          </button>
+          <button
+            type="button"
+            onClick={() => handleQuickRange('today')}
             className={`px-3 py-1 rounded-xl text-xs font-medium transition-colors cursor-pointer border ${
               activeQuickRange === 'today'
-                ? 'bg-slate-900 text-white border-slate-900 font-semibold'
+                ? 'bg-slate-900 text-white border-slate-900 font-semibold shadow-2xs'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
             }`}
           >
-            Today (15 Jul)
+            Today
           </button>
           <button
             type="button"
-            onClick={() => {
-              setFromDate('2025-07-14');
-              setTillDate('2025-07-14');
-              setActiveQuickRange('yesterday');
-            }}
+            onClick={() => handleQuickRange('yesterday')}
             className={`px-3 py-1 rounded-xl text-xs font-medium transition-colors cursor-pointer border ${
               activeQuickRange === 'yesterday'
-                ? 'bg-slate-900 text-white border-slate-900 font-semibold'
+                ? 'bg-slate-900 text-white border-slate-900 font-semibold shadow-2xs'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
             }`}
           >
-            Yesterday (14 Jul)
+            Yesterday
           </button>
           <button
             type="button"
-            onClick={() => {
-              setFromDate('2025-07-08');
-              setTillDate('2025-07-15');
-              setActiveQuickRange('7days');
-            }}
+            onClick={() => handleQuickRange('7days')}
             className={`px-3 py-1 rounded-xl text-xs font-medium transition-colors cursor-pointer border ${
               activeQuickRange === '7days'
-                ? 'bg-slate-900 text-white border-slate-900 font-semibold'
+                ? 'bg-slate-900 text-white border-slate-900 font-semibold shadow-2xs'
                 : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
             }`}
           >
@@ -597,19 +649,25 @@ export default function CustomerLeads() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setFromDate('2025-07-01');
-              setTillDate('2025-07-31');
-              setActiveQuickRange('month');
-            }}
-            className={`px-3.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+            onClick={() => handleQuickRange('month')}
+            className={`px-3 py-1 rounded-xl text-xs font-medium transition-colors cursor-pointer border ${
               activeQuickRange === 'month'
-                ? 'bg-[#0F172A] text-white'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                ? 'bg-slate-900 text-white border-slate-900 font-semibold shadow-2xs'
+                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
             }`}
           >
-            This month (Jul 2025)
+            This month
           </button>
+
+          {isAnyFilterActive && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="px-2.5 py-1 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer ml-auto"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
 
         {/* Row 4: Search input */}
@@ -648,10 +706,19 @@ export default function CustomerLeads() {
                     <p className="text-xs text-slate-400 mt-0.5">
                       Try adjusting the date range or clear some filters.
                     </p>
+                    {isAnyFilterActive && (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        className="mt-3 inline-flex items-center px-3.5 py-1.5 rounded-xl bg-[#00A389] hover:bg-[#008f77] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                      >
+                        Reset all filters
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (
-                filteredLeads.map((lead) => {
+                paginatedLeads.map((lead) => {
                   const s = String(lead.status).toUpperCase();
                   const isClosed = s === 'CLOSED';
                   const isContacted = s === 'CONTACTED';
@@ -748,6 +815,88 @@ export default function CustomerLeads() {
             </tbody>
           </table>
         </div>
+
+        {/* Centered Pagination for Leads */}
+        {filteredLeads.length > 0 && (
+          <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+            <div className="sm:w-1/3 text-center sm:text-left">
+              <span>
+                Showing{' '}
+                <strong className="text-slate-800 font-bold">
+                  {(page - 1) * pageSize + 1}
+                </strong>{' '}
+                to{' '}
+                <strong className="text-slate-800 font-bold">
+                  {Math.min(page * pageSize, filteredLeads.length)}
+                </strong>{' '}
+                of <strong className="text-slate-800 font-bold">{filteredLeads.length}</strong> leads
+              </span>
+            </div>
+
+            {totalPages > 1 && (
+              <div className="sm:w-1/3 flex items-center justify-center space-x-1.5">
+                <button
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={page <= 1}
+                  className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                  title="Previous page"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pNum) => {
+                  if (
+                    totalPages > 6 &&
+                    pNum !== 1 &&
+                    pNum !== totalPages &&
+                    Math.abs(pNum - page) > 1
+                  ) {
+                    if (pNum === 2 || pNum === totalPages - 1) {
+                      return (
+                        <span key={pNum} className="px-1 text-slate-400 select-none">
+                          ...
+                        </span>
+                      );
+                    }
+                    return null;
+                  }
+
+                  const isActive = pNum === page;
+                  return (
+                    <button
+                      key={pNum}
+                      onClick={() => setPage(pNum)}
+                      className={`min-w-8 h-8 px-2.5 rounded-lg font-bold text-xs transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-[#00A389] text-white shadow-2xs'
+                          : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {pNum}
+                    </button>
+                  );
+                })}
+
+                <button
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={page >= totalPages}
+                  className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                  title="Next page"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
+            <div className="hidden sm:block sm:w-1/3 text-right">
+              {totalPages > 1 && (
+                <span className="text-[11px] text-slate-400 font-medium">
+                  Page {page} of {totalPages}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* LEAD DETAILS MODAL */}

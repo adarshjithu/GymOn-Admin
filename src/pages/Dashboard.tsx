@@ -1,28 +1,71 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import toast from 'react-hot-toast';
 import {
-  Building2,
   Dumbbell,
-  UserPlus,
-  Clock,
-  ArrowUpRight,
-  MapPin,
-  Sparkles,
+  Building2,
   Users,
+  CreditCard,
   CheckCircle2,
+  Clock,
+  ShieldCheck,
+  ShieldAlert,
+  Calendar,
+  TrendingUp,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import type { GymItem, ProviderItem, LeadItem } from '../types';
+import type { DateFilterValue } from '../types/analytics';
+import { computeDashboardAnalytics, generateSparkline } from '../utils/dashboardAnalytics';
+import { DashboardSkeleton } from '../components/skeletons';
+
+// Dashboard Subcomponents
+import DashboardHeader from '../components/dashboard/DashboardHeader';
+import KpiOverviewSection from '../components/dashboard/KpiOverviewSection';
+import RevenueAreaChart from '../components/dashboard/RevenueAreaChart';
+import AdminAttentionCentre from '../components/dashboard/AdminAttentionCentre';
+import ProviderRegistrationChart from '../components/dashboard/ProviderRegistrationChart';
+import LeadGenerationChart from '../components/dashboard/LeadGenerationChart';
+import LeadConversionFunnel from '../components/dashboard/LeadConversionFunnel';
+import TopGymsTable from '../components/dashboard/TopGymsTable';
+import TopProvidersTable from '../components/dashboard/TopProvidersTable';
+import RecentLeadsTable from '../components/dashboard/RecentLeadsTable';
+
+const DEFAULT_FILTER: DateFilterValue = { range: 'all' };
 
 export default function Dashboard() {
-  const navigate = useNavigate();
   const [gyms, setGyms] = useState<GymItem[]>([]);
   const [providers, setProviders] = useState<ProviderItem[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const loadData = async () => {
+  // Independent Date Filter States for Every Section
+  const [gymsFilter, setGymsFilter] = useState<DateFilterValue>(DEFAULT_FILTER);
+  const [providersFilter, setProvidersFilter] = useState<DateFilterValue>(DEFAULT_FILTER);
+  const [leadsFilter, setLeadsFilter] = useState<DateFilterValue>(DEFAULT_FILTER);
+  const [revenueFilter, setRevenueFilter] = useState<DateFilterValue>(DEFAULT_FILTER);
+
+  const [revChartFilter, setRevChartFilter] = useState<DateFilterValue>(DEFAULT_FILTER);
+  const [provRegFilter, setProvRegFilter] = useState<DateFilterValue>(DEFAULT_FILTER);
+
+  const [leadGenFilter, setLeadGenFilter] = useState<DateFilterValue>(DEFAULT_FILTER);
+  const [leadFunnelFilter, setLeadFunnelFilter] = useState<DateFilterValue>(DEFAULT_FILTER);
+
+  const [topGymsFilter, setTopGymsFilter] = useState<DateFilterValue>(DEFAULT_FILTER);
+  const [topProvsFilter, setTopProvsFilter] = useState<DateFilterValue>(DEFAULT_FILTER);
+  const [recentLeadsFilter, setRecentLeadsFilter] = useState<DateFilterValue>(DEFAULT_FILTER);
+
+  // Fetch real platform data
+  const loadData = useCallback(async (isRefresh = false) => {
     try {
+      if (isRefresh) {
+        setIsRefreshing(true);
+      } else {
+        setIsLoading(true);
+      }
+
       const [gymsRes, provsRes, leadsRes] = await Promise.all([
         adminApi.getGyms(),
         adminApi.getProviders(),
@@ -48,409 +91,449 @@ export default function Dashboard() {
       setGyms(gymList);
       setProviders(provList);
       setLeads(leadList);
-    } catch (err) {
+      setLastUpdated(new Date());
+
+      if (isRefresh) {
+        toast.success('Dashboard metrics refreshed successfully.');
+      }
+    } catch (err: any) {
       console.error('Failed to load dashboard data:', err);
+      toast.error(err?.message || 'Failed to load dashboard data.');
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
-  // Pending gyms calculation (strictly accurate, never hardcoded)
-  const pendingGyms = gyms.filter(
-    (g) => g.status === 'Pending Review' || g.status === 'PENDING_APPROVAL'
-  );
+  // Global Reset All Filters handler
+  const handleResetAllFilters = () => {
+    setGymsFilter(DEFAULT_FILTER);
+    setProvidersFilter(DEFAULT_FILTER);
+    setLeadsFilter(DEFAULT_FILTER);
+    setRevenueFilter(DEFAULT_FILTER);
+    setRevChartFilter(DEFAULT_FILTER);
+    setProvRegFilter(DEFAULT_FILTER);
+    setLeadGenFilter(DEFAULT_FILTER);
+    setLeadFunnelFilter(DEFAULT_FILTER);
+    setTopGymsFilter(DEFAULT_FILTER);
+    setTopProvsFilter(DEFAULT_FILTER);
+    setRecentLeadsFilter(DEFAULT_FILTER);
 
-  // Helper to extract clean initials from person or business name
-  const getInitials = (name?: string) => {
-    if (!name) return 'PR';
-    const words = name.trim().split(/\s+/).filter(Boolean);
-    if (words.length >= 2) {
-      return (words[0][0] + words[1][0]).toUpperCase();
-    }
-    return name.trim().slice(0, 2).toUpperCase();
+    toast.success('All section filters restored to default.');
   };
 
-  // Dynamic Recent Providers (real registered providers, not gyms!)
-  const recentProviders = providers.length > 0
-    ? providers.slice(0, 5)
-    : [
-        {
-          id: '6aaa25400fa6f9d7620dc0cc',
-          name: 'Alex Morgan',
-          businessName: 'FitLife Center',
-          providerId: 'GYMON-PROID00004',
-          registeredOn: 'Today, 11:30 AM',
-          status: 'Pending' as const,
-          isActive: true,
-          gymsCount: 4,
-          email: 'alex.morgan@fitlife.com',
-          phone: '+1 98765 43210',
-          role: 'provider' as const,
-        },
-        {
-          id: '6aaa25410fa6f9d7620dc0cd',
-          name: 'Sarah Connor',
-          businessName: 'Sarah Connor Fitness',
-          providerId: 'GYMON-PROID00005',
-          registeredOn: 'Yesterday, 04:15 PM',
-          status: 'Active' as const,
-          isActive: true,
-          gymsCount: 2,
-          email: 'sarah.connor@powerhouse.com',
-          phone: '+1 98765 43211',
-          role: 'provider' as const,
-        },
-        {
-          id: '6694a1b8e2c4d901a8f93e21',
-          name: 'ISMAIL',
-          businessName: 'ISMAIL Fitness',
-          providerId: 'GYMON-PROID00001',
-          registeredOn: 'Yesterday, 02:45 PM',
-          status: 'Pending' as const,
-          isActive: true,
-          gymsCount: 2,
-          email: 'ismail@example.com',
-          phone: '+91 98765 43210',
-          role: 'provider' as const,
-        },
-      ];
+  // ==================== SECTION COMPUTATIONS (Independent) ====================
+  // Row 1: Gym Overview
+  const gymsAnalytics = useMemo(
+    () => computeDashboardAnalytics(gyms, providers, leads, gymsFilter),
+    [gyms, providers, leads, gymsFilter]
+  );
 
-  // Dynamic Recent Leads
-  const recentLeads = leads.length > 0
-    ? leads.slice(0, 5)
-    : [
-        {
-          id: 'lead-1',
-          customerName: 'John Mathew',
-          gymName: 'Iron Fitness',
-          time: '6:00 PM',
-          status: 'New' as const,
-        },
-        {
-          id: 'lead-2',
-          customerName: 'Rahul',
-          gymName: 'Power Fitness',
-          time: '7:00 PM',
-          status: 'Viewed' as const,
-        },
-        {
-          id: 'lead-3',
-          customerName: 'Anand',
-          gymName: 'Gold Gym',
-          time: '5:30 PM',
-          status: 'New' as const,
-        },
-      ];
+  // Row 2: Provider Overview
+  const providersAnalytics = useMemo(
+    () => computeDashboardAnalytics(gyms, providers, leads, providersFilter),
+    [gyms, providers, leads, providersFilter]
+  );
+
+  // Row 3: Lead Overview
+  const leadsAnalytics = useMemo(
+    () => computeDashboardAnalytics(gyms, providers, leads, leadsFilter),
+    [gyms, providers, leads, leadsFilter]
+  );
+
+  // Row 4: Revenue Overview
+  const revenueAnalytics = useMemo(
+    () => computeDashboardAnalytics(gyms, providers, leads, revenueFilter),
+    [gyms, providers, leads, revenueFilter]
+  );
+
+  // Row 5: Revenue Chart Analytics
+  const revChartData = useMemo(
+    () => computeDashboardAnalytics(gyms, providers, leads, revChartFilter),
+    [gyms, providers, leads, revChartFilter]
+  );
+
+  // Row 6: Provider Registration Chart Analytics
+  const provRegData = useMemo(
+    () => computeDashboardAnalytics(gyms, providers, leads, provRegFilter),
+    [gyms, providers, leads, provRegFilter]
+  );
+
+  // Row 8: Lead Generation Line Chart
+  const leadGenData = useMemo(
+    () => computeDashboardAnalytics(gyms, providers, leads, leadGenFilter),
+    [gyms, providers, leads, leadGenFilter]
+  );
+
+  // Row 8: Lead Conversion Funnel
+  const leadFunnelData = useMemo(
+    () => computeDashboardAnalytics(gyms, providers, leads, leadFunnelFilter),
+    [gyms, providers, leads, leadFunnelFilter]
+  );
+
+  // Row 10: Top Gyms Table
+  const topGymsData = useMemo(
+    () => computeDashboardAnalytics(gyms, providers, leads, topGymsFilter),
+    [gyms, providers, leads, topGymsFilter]
+  );
+
+  // Row 10: Top Providers Table
+  const topProvsData = useMemo(
+    () => computeDashboardAnalytics(gyms, providers, leads, topProvsFilter),
+    [gyms, providers, leads, topProvsFilter]
+  );
+
+  // Row 11: Recent Leads Table
+  const recentLeadsData = useMemo(
+    () => computeDashboardAnalytics(gyms, providers, leads, recentLeadsFilter),
+    [gyms, providers, leads, recentLeadsFilter]
+  );
+
+  if (isLoading) {
+    return <DashboardSkeleton />;
+  }
+
+  // Format last updated text
+  const lastUpdatedText = `Updated ${lastUpdated.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })}`;
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-          Dashboard
-        </h1>
-      </div>
+    <div className="space-y-6 pb-12">
+      {/* =========================================================================
+          1. DASHBOARD HEADER
+         ========================================================================= */}
+      <DashboardHeader
+        lastUpdatedText={lastUpdatedText}
+        isRefreshing={isRefreshing}
+        onRefresh={() => loadData(true)}
+        onResetAllFilters={handleResetAllFilters}
+      />
 
+      {/* Global Feedback Banner */}
       {feedback && (
-        <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold rounded-xl flex items-center justify-between">
+        <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold rounded-xl flex items-center justify-between animate-in fade-in duration-200">
           <div className="flex items-center space-x-2">
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
             <span>{feedback}</span>
           </div>
           <button
             onClick={() => setFeedback(null)}
-            className="text-emerald-700 hover:text-emerald-950 ml-4 font-bold"
+            className="text-emerald-700 hover:text-emerald-950 font-bold"
           >
             ✕
           </button>
         </div>
       )}
 
-      {/* 4 STAT METRIC CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Total Providers */}
-        <div
-          onClick={() => navigate('/providers')}
-          className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer hover:border-slate-300 transition-all"
-        >
-          <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
-            <Building2 className="w-5 h-5 stroke-[1.75]" />
-          </div>
-          <div>
-            <div className="text-xs font-semibold text-slate-500">Total Providers</div>
-            <div className="text-3xl font-bold text-slate-900 leading-tight mt-1">
-              {providers.length > 0 ? providers.length : 125}
-            </div>
-          </div>
-        </div>
+      {/* =========================================================================
+          ROW 1: GYM OVERVIEW (3 Compact KPI Cards)
+         ========================================================================= */}
+      <KpiOverviewSection
+        title="Section A – Gym Overview"
+        subtitle="Onboarded gym locations, active facilities and verification queue"
+        icon={<Dumbbell className="w-4 h-4 text-[#00A389]" />}
+        dateFilter={gymsFilter}
+        onDateFilterChange={setGymsFilter}
+        cards={[
+          {
+            data: {
+              title: 'Total Gyms',
+              value: gymsAnalytics.gyms.total,
+              numericValue: gymsAnalytics.gyms.total,
+              growth: gymsAnalytics.gyms.growth,
+              colorScheme: 'blue',
+              sparkline: generateSparkline(gymsAnalytics.gyms.total, gymsAnalytics.gyms.growth),
+              redirectUrl: '/gyms',
+              tooltip: 'Click to view all registered gyms',
+            },
+            icon: <Dumbbell className="w-4 h-4" />,
+          },
+          {
+            data: {
+              title: 'Active Gyms',
+              value: gymsAnalytics.gyms.active,
+              numericValue: gymsAnalytics.gyms.active,
+              growth: gymsAnalytics.gyms.growth,
+              colorScheme: 'green',
+              sparkline: generateSparkline(gymsAnalytics.gyms.active, gymsAnalytics.gyms.growth),
+              redirectUrl: '/gyms?status=approved',
+              tooltip: 'Click to view live and approved gyms',
+            },
+            icon: <ShieldCheck className="w-4 h-4" />,
+          },
+          {
+            data: {
+              title: 'Pending Gyms',
+              value: gymsAnalytics.gyms.pending,
+              numericValue: gymsAnalytics.gyms.pending,
+              growth: 0,
+              colorScheme: 'orange',
+              sparkline: generateSparkline(gymsAnalytics.gyms.pending, 0),
+              redirectUrl: '/gyms?status=pending',
+              tooltip: 'Click to inspect pending gym reviews',
+            },
+            icon: <Clock className="w-4 h-4" />,
+          },
+        ]}
+      />
 
-        {/* Card 2: Total Gyms */}
-        <div
-          onClick={() => navigate('/gyms')}
-          className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer hover:border-slate-300 transition-all"
-        >
-          <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
-            <Dumbbell className="w-5 h-5 stroke-[1.75]" />
-          </div>
-          <div>
-            <div className="text-xs font-semibold text-slate-500">Total Gyms</div>
-            <div className="text-3xl font-bold text-slate-900 leading-tight mt-1">
-              {gyms.length > 0 ? gyms.length : 210}
-            </div>
-          </div>
-        </div>
+      {/* =========================================================================
+          ROW 2: PROVIDER OVERVIEW (3 Compact KPI Cards)
+         ========================================================================= */}
+      <KpiOverviewSection
+        title="Section B – Provider Overview"
+        subtitle="Partner fitness brands, active operators and suspended accounts"
+        icon={<Building2 className="w-4 h-4 text-indigo-600" />}
+        dateFilter={providersFilter}
+        onDateFilterChange={setProvidersFilter}
+        cards={[
+          {
+            data: {
+              title: 'Total Providers',
+              value: providersAnalytics.providers.total,
+              numericValue: providersAnalytics.providers.total,
+              growth: providersAnalytics.providers.growth,
+              colorScheme: 'purple',
+              sparkline: generateSparkline(
+                providersAnalytics.providers.total,
+                providersAnalytics.providers.growth
+              ),
+              redirectUrl: '/providers',
+              tooltip: 'Click to view all partner providers',
+            },
+            icon: <Building2 className="w-4 h-4" />,
+          },
+          {
+            data: {
+              title: 'Active Providers',
+              value: providersAnalytics.providers.active,
+              numericValue: providersAnalytics.providers.active,
+              growth: providersAnalytics.providers.growth,
+              colorScheme: 'green',
+              sparkline: generateSparkline(
+                providersAnalytics.providers.active,
+                providersAnalytics.providers.growth
+              ),
+              redirectUrl: '/providers?status=Active',
+              tooltip: 'Click to view active providers',
+            },
+            icon: <CheckCircle2 className="w-4 h-4" />,
+          },
+          {
+            data: {
+              title: 'Inactive / Blocked',
+              value: providersAnalytics.providers.inactive,
+              numericValue: providersAnalytics.providers.inactive,
+              growth: 0,
+              colorScheme: 'red',
+              sparkline: generateSparkline(providersAnalytics.providers.inactive, 0),
+              redirectUrl: '/providers?status=Blocked',
+              tooltip: 'Click to view blocked or suspended providers',
+            },
+            icon: <ShieldAlert className="w-4 h-4" />,
+          },
+        ]}
+      />
 
-        {/* Card 3: Total Leads */}
-        <div
-          onClick={() => navigate('/leads')}
-          className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex items-center space-x-4 cursor-pointer hover:border-slate-300 transition-all"
-        >
-          <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
-            <UserPlus className="w-5 h-5 stroke-[1.75]" />
-          </div>
-          <div>
-            <div className="text-xs font-semibold text-slate-500">Total Leads</div>
-            <div className="text-3xl font-bold text-slate-900 leading-tight mt-1">
-              {leads.length > 0 ? leads.length : 42}
-            </div>
-          </div>
-        </div>
+      {/* =========================================================================
+          ROW 3: LEAD OVERVIEW (3 Compact KPI Cards)
+         ========================================================================= */}
+      <KpiOverviewSection
+        title="Section C – Lead Overview"
+        subtitle="Customer visit inquiries, paying members and conversion velocity"
+        icon={<Users className="w-4 h-4 text-blue-600" />}
+        dateFilter={leadsFilter}
+        onDateFilterChange={setLeadsFilter}
+        cards={[
+          {
+            data: {
+              title: 'Total Leads',
+              value: leadsAnalytics.leads.total,
+              numericValue: leadsAnalytics.leads.total,
+              growth: leadsAnalytics.leads.growth,
+              colorScheme: 'blue',
+              sparkline: generateSparkline(
+                leadsAnalytics.leads.total,
+                leadsAnalytics.leads.growth
+              ),
+              redirectUrl: '/leads',
+              tooltip: 'Click to view all customer inquiries',
+            },
+            icon: <Users className="w-4 h-4" />,
+          },
+          {
+            data: {
+              title: 'Converted Leads',
+              value: leadsAnalytics.leads.converted,
+              numericValue: leadsAnalytics.leads.converted,
+              growth: leadsAnalytics.leads.growth,
+              colorScheme: 'green',
+              sparkline: generateSparkline(
+                leadsAnalytics.leads.converted,
+                leadsAnalytics.leads.growth
+              ),
+              redirectUrl: '/leads?status=closed',
+              tooltip: 'Click to view converted customer leads',
+            },
+            icon: <CheckCircle2 className="w-4 h-4" />,
+          },
+          {
+            data: {
+              title: 'Lead Conversion Rate',
+              value: `${leadsAnalytics.leads.conversionRate}%`,
+              numericValue: leadsAnalytics.leads.conversionRate,
+              growth: leadsAnalytics.leads.growth,
+              colorScheme: 'purple',
+              sparkline: generateSparkline(
+                leadsAnalytics.leads.conversionRate,
+                leadsAnalytics.leads.growth
+              ),
+              redirectUrl: '/leads',
+              tooltip: 'Percentage of leads successfully converted',
+            },
+            icon: <TrendingUp className="w-4 h-4" />,
+          },
+        ]}
+      />
 
-        {/* Card 4: Pending Approvals with [Review Now] button */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between relative overflow-hidden">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
-              <Clock className="w-5 h-5 stroke-[1.75]" />
-            </div>
-            <div>
-              <div className="text-xs font-semibold text-slate-500">Pending Approvals</div>
-              <div className="text-3xl font-bold text-slate-900 leading-tight mt-0.5">
-                {pendingGyms.length}
-              </div>
-            </div>
-          </div>
-          <button
-            onClick={() => {
-              if (pendingGyms.length > 0) {
-                navigate(`/gyms/${pendingGyms[0]!.id}`);
-              } else {
-                navigate('/gyms');
-              }
-            }}
-            className="mt-3.5 w-full bg-[#00A389] hover:bg-[#008f77] text-white text-xs font-bold py-2 px-3 rounded-xl transition-all shadow-xs cursor-pointer flex items-center justify-center space-x-1.5"
-          >
-            <span>Review Now</span>
-            <ArrowUpRight className="h-3.5 w-3.5 stroke-[2.5]" />
-          </button>
+      {/* =========================================================================
+          ROW 4: REVENUE OVERVIEW (3 Compact KPI Cards)
+         ========================================================================= */}
+      <KpiOverviewSection
+        title="Section D – Revenue Overview"
+        subtitle="Verified ticket earnings, recurring memberships and financial performance"
+        icon={<CreditCard className="w-4 h-4 text-emerald-600" />}
+        dateFilter={revenueFilter}
+        onDateFilterChange={setRevenueFilter}
+        cards={[
+          {
+            data: {
+              title: revenueFilter.range === 'all' ? 'Total Revenue' : 'Period Revenue',
+              value: `₹${revenueAnalytics.revenue.periodRevenue.toLocaleString('en-IN')}`,
+              numericValue: revenueAnalytics.revenue.periodRevenue,
+              growth: revenueAnalytics.revenue.growth,
+              isCurrency: true,
+              colorScheme: 'green',
+              sparkline: generateSparkline(
+                revenueAnalytics.revenue.periodRevenue,
+                revenueAnalytics.revenue.growth
+              ),
+              redirectUrl: '/analysis',
+              tooltip: 'Actual gross revenue from verified transactions',
+            },
+            icon: <CreditCard className="w-4 h-4" />,
+          },
+          {
+            data: {
+              title: 'Monthly Revenue',
+              value: `₹${revenueAnalytics.revenue.monthlyRevenue.toLocaleString('en-IN')}`,
+              numericValue: revenueAnalytics.revenue.monthlyRevenue,
+              growth: revenueAnalytics.revenue.growth,
+              isCurrency: true,
+              colorScheme: 'blue',
+              sparkline: generateSparkline(
+                revenueAnalytics.revenue.monthlyRevenue,
+                revenueAnalytics.revenue.growth
+              ),
+              redirectUrl: '/analysis',
+              tooltip: 'Fixed calendar monthly revenue',
+            },
+            icon: <Calendar className="w-4 h-4" />,
+          },
+          {
+            data: {
+              title: "Today's Revenue",
+              value: `₹${revenueAnalytics.revenue.todayRevenue.toLocaleString('en-IN')}`,
+              numericValue: revenueAnalytics.revenue.todayRevenue,
+              growth: 0,
+              isCurrency: true,
+              colorScheme: 'purple',
+              sparkline: generateSparkline(revenueAnalytics.revenue.todayRevenue, 0),
+              redirectUrl: '/analysis',
+              tooltip: 'Fixed calendar revenue booked today',
+            },
+            icon: <Clock className="w-4 h-4" />,
+          },
+        ]}
+      />
+
+      {/* =========================================================================
+          ROW 5: REVENUE ANALYTICS & ADMIN ATTENTION CENTRE
+         ========================================================================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="lg:col-span-8">
+          <RevenueAreaChart
+            data={revChartData.revenueTrend}
+            dateFilter={revChartFilter}
+            onDateFilterChange={setRevChartFilter}
+            totalPeriodRevenue={revChartData.revenue.periodRevenue}
+            growthPercentage={revChartData.revenue.growth}
+          />
+        </div>
+        <div className="lg:col-span-4 flex flex-col">
+          <AdminAttentionCentre data={revChartData.attentionCentre} />
         </div>
       </div>
 
-      {/* TWO COLUMN TABLES: RECENT PROVIDERS & RECENT CUSTOMER LEADS */}
+      {/* =========================================================================
+          ROW 6: PROVIDER REGISTRATIONS
+         ========================================================================= */}
+      <ProviderRegistrationChart
+        data={provRegData.providerRegistrationsTrend}
+        dateFilter={provRegFilter}
+        onDateFilterChange={setProvRegFilter}
+        growthPercentage={provRegData.providers.growth}
+      />
+
+      {/* =========================================================================
+          ROW 7: LEAD GENERATION ANALYTICS & LEAD CONVERSION ANALYTICS
+         ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left Column: Recent Provider Registrations */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-black text-slate-800 tracking-tight">
-              Recent Provider Registrations
-            </h3>
-            <button
-              onClick={() => navigate('/providers')}
-              className="text-xs font-bold text-[#00A389] hover:underline cursor-pointer"
-            >
-              View All
-            </button>
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {recentProviders.map((p) => {
-              const pId = p.id || (p as any)._id || p.providerId;
-              const isPending = p.status === 'Pending' || (p as any).status === 'PENDING';
-              const isApproved = p.status === 'Active' || (p as any).status === 'Approved' || (p as any).status === 'APPROVED';
-
-              return (
-                <div
-                  key={pId || p.email}
-                  className="py-3 flex items-center justify-between hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition-colors"
-                >
-                  <div
-                    onClick={() => navigate(`/providers/${pId}`)}
-                    className="flex items-center space-x-3 cursor-pointer group"
-                  >
-                    <div className="h-9 w-9 rounded-xl bg-teal-50 text-[#00A389] border border-teal-100 font-bold text-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      {getInitials(p.name)}
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 group-hover:text-[#00A389] transition-colors flex items-center space-x-1.5">
-                        <span>{p.name}</span>
-                        {p.providerId && (
-                          <span className="text-[10px] font-mono text-slate-400 font-semibold bg-slate-100 px-1 rounded">
-                            {p.providerId}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-slate-400">
-                        {p.businessName ? `${p.businessName} • ` : ''}
-                        {p.registeredOn || p.createdAt || 'Recent'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center space-x-2 shrink-0">
-                    {isPending ? (
-                      <>
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white text-slate-700 border border-slate-200">
-                          Pending
-                        </span>
-                        <button
-                          onClick={() => navigate(`/providers/${pId}`)}
-                          className="px-3 py-1 text-xs font-semibold text-slate-700 border border-slate-200 bg-white hover:bg-slate-50 rounded-xl transition-colors cursor-pointer shadow-2xs"
-                        >
-                          Review
-                        </button>
-                      </>
-                    ) : isApproved ? (
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        Approved
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                        {p.status || 'Blocked'}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right Column: Recent Customer Leads */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-black text-slate-800 tracking-tight">
-              Recent Customer Leads
-            </h3>
-            <button
-              onClick={() => navigate('/leads')}
-              className="text-xs font-bold text-[#00A389] hover:underline cursor-pointer"
-            >
-              View All
-            </button>
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {recentLeads.map((lead, idx) => {
-              const isNew = lead.status === 'New' || (lead as any).status === 'NEW';
-              const isClosed = lead.status === 'Closed' || (lead as any).status === 'CLOSED';
-              return (
-                <div
-                  key={lead.id || idx}
-                  onClick={() => navigate('/leads')}
-                  className="py-3 flex items-center justify-between hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition-colors cursor-pointer group"
-                >
-                  <div className="flex items-center space-x-3">
-                    <div className="h-9 w-9 rounded-full bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      {getInitials(lead.customerName)}
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-800 group-hover:text-[#00A389] transition-colors">
-                        {lead.customerName}
-                      </div>
-                      <div className="text-[10px] text-slate-400">
-                        {lead.gymName || 'Gym Lead'}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-3 shrink-0">
-                    <span className="text-[11px] text-slate-500 font-medium">
-                      {lead.time || (lead as any).visitDate || 'Today'}
-                    </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                        isNew
-                          ? 'bg-white text-slate-700 border border-slate-200'
-                          : isClosed
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {lead.status}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <LeadGenerationChart
+          data={leadGenData.leadGenerationTrend}
+          dateFilter={leadGenFilter}
+          onDateFilterChange={setLeadGenFilter}
+          totalLeads={leadGenData.leads.total}
+          convertedLeads={leadGenData.leads.converted}
+          growthPercentage={leadGenData.leads.growth}
+        />
+        <LeadConversionFunnel
+          stages={leadFunnelData.leadConversionJourney}
+          dateFilter={leadFunnelFilter}
+          onDateFilterChange={setLeadFunnelFilter}
+        />
       </div>
 
-      {/* QUICK ACTIONS SECTION (SA-002) */}
-      <div>
-        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
-          QUICK ACTIONS
-        </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {/* Action 1: Review Pending Gyms */}
-          <button
-            onClick={() => {
-              if (pendingGyms.length > 0) {
-                navigate(`/gyms/${pendingGyms[0]!.id}`);
-              } else {
-                navigate('/gyms');
-              }
-            }}
-            className="p-4 bg-white border border-slate-200 rounded-xl hover:border-[#00A389] hover:shadow-sm transition-all text-left flex flex-col justify-between group cursor-pointer"
-          >
-            <div className="h-10 w-10 rounded-lg bg-teal-50 text-[#00A389] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-              <Clock className="h-5 w-5" />
-            </div>
-            <div className="text-xs font-bold text-slate-800 group-hover:text-[#00A389] transition-colors">
-              Review Pending Gyms
-            </div>
-          </button>
-
-          {/* Action 2: Add City */}
-          <button
-            onClick={() => navigate('/master-data/cities')}
-            className="p-4 bg-white border border-slate-200 rounded-xl hover:border-[#00A389] hover:shadow-sm transition-all text-left flex flex-col justify-between group cursor-pointer"
-          >
-            <div className="h-10 w-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-              <MapPin className="h-5 w-5" />
-            </div>
-            <div className="text-xs font-bold text-slate-800 group-hover:text-[#00A389] transition-colors">
-              Add City
-            </div>
-          </button>
-
-          {/* Action 3: Manage Facilities */}
-          <button
-            onClick={() => navigate('/master-data/facilities')}
-            className="p-4 bg-white border border-slate-200 rounded-xl hover:border-[#00A389] hover:shadow-sm transition-all text-left flex flex-col justify-between group cursor-pointer"
-          >
-            <div className="h-10 w-10 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-              <Sparkles className="h-5 w-5" />
-            </div>
-            <div className="text-xs font-bold text-slate-800 group-hover:text-[#00A389] transition-colors">
-              Manage Facilities
-            </div>
-          </button>
-
-          {/* Action 4: View All Leads */}
-          <button
-            onClick={() => navigate('/leads')}
-            className="p-4 bg-white border border-slate-200 rounded-xl hover:border-[#00A389] hover:shadow-sm transition-all text-left flex flex-col justify-between group cursor-pointer"
-          >
-            <div className="h-10 w-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-              <Users className="h-5 w-5" />
-            </div>
-            <div className="text-xs font-bold text-slate-800 group-hover:text-[#00A389] transition-colors">
-              View All Leads
-            </div>
-          </button>
-        </div>
+      {/* =========================================================================
+          ROW 10: TOP PERFORMING GYMS & TOP PERFORMING PROVIDERS
+         ========================================================================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <TopGymsTable
+          data={topGymsData.topGyms}
+          dateFilter={topGymsFilter}
+          onDateFilterChange={setTopGymsFilter}
+        />
+        <TopProvidersTable
+          data={topProvsData.topProviders}
+          dateFilter={topProvsFilter}
+          onDateFilterChange={setTopProvsFilter}
+        />
       </div>
+
+      {/* =========================================================================
+          ROW 11: RECENT LEAD ENQUIRIES
+         ========================================================================= */}
+      <RecentLeadsTable
+        data={recentLeadsData.recentLeads}
+        dateFilter={recentLeadsFilter}
+        onDateFilterChange={setRecentLeadsFilter}
+      />
     </div>
   );
 }

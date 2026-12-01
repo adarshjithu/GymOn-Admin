@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import toast from 'react-hot-toast';
 import {
   BookOpen,
   Plus,
@@ -12,19 +13,19 @@ import {
   Upload,
   X,
   AlertTriangle,
-  RefreshCw,
   ChevronLeft,
   ChevronRight,
   FileText,
   Check,
   Globe,
 } from 'lucide-react';
-import type { BlogItem, BlogStatus, BlogSEO } from '../types';
+import type { BlogItem, BlogStatus, BlogSEO, MasterBlogCategory } from '../types';
 import { adminApi } from '../api/adminApi';
 import RichTextEditor from '../components/blogs/RichTextEditor';
 import BlogSeoSettings from '../components/blogs/BlogSeoSettings';
+import { BlogsSkeleton } from '../components/skeletons';
 
-const CATEGORY_OPTIONS = [
+const FALLBACK_CATEGORIES = [
   'Fitness & Wellness',
   'Workout Plans',
   'Nutrition & Diet',
@@ -36,6 +37,7 @@ const CATEGORY_OPTIONS = [
 
 export default function Blogs() {
   const [blogs, setBlogs] = useState<BlogItem[]>([]);
+  const [masterCategories, setMasterCategories] = useState<MasterBlogCategory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -45,6 +47,11 @@ export default function Blogs() {
   const [totalCount, setTotalCount] = useState(0);
   const [stats, setStats] = useState({ total: 0, published: 0, draft: 0 });
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  // Active blog category options sourced from Master Data
+  const categoryOptions = masterCategories.length > 0
+    ? masterCategories.filter((c) => c.status === 'Active').map((c) => c.name)
+    : FALLBACK_CATEGORIES;
 
   // Editor Modal State
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -58,7 +65,7 @@ export default function Blogs() {
   const [isCustomSlug, setIsCustomSlug] = useState(false);
   const [formExcerpt, setFormExcerpt] = useState('');
   const [formContent, setFormContent] = useState('');
-  const [formCategory, setFormCategory] = useState(CATEGORY_OPTIONS[0]);
+  const [formCategory, setFormCategory] = useState(FALLBACK_CATEGORIES[0]);
   const [formAuthor, setFormAuthor] = useState('GYM ON Editorial');
   const [formFeaturedImage, setFormFeaturedImage] = useState('');
   const [formFeaturedImageAlt, setFormFeaturedImageAlt] = useState('');
@@ -70,6 +77,11 @@ export default function Blogs() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const showNotification = (message: string, type: 'success' | 'error' = 'success') => {
+    if (type === 'error') {
+      toast.error(message);
+    } else {
+      toast.success(message);
+    }
     setFeedback({ type, message });
     setTimeout(() => setFeedback(null), 4000);
   };
@@ -100,6 +112,17 @@ export default function Blogs() {
   useEffect(() => {
     loadBlogs();
   }, [loadBlogs]);
+
+  useEffect(() => {
+    adminApi
+      .getBlogCategories()
+      .then((cats) => {
+        if (Array.isArray(cats)) {
+          setMasterCategories(cats);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Generate clean slug from title
   const slugify = (text: string) => {
@@ -140,7 +163,7 @@ export default function Blogs() {
         <li>Key point 2</li>
       </ul>
     `);
-    setFormCategory(CATEGORY_OPTIONS[0]);
+    setFormCategory(categoryOptions[0] || FALLBACK_CATEGORIES[0]);
     setFormAuthor('GYM ON Editorial');
     setFormFeaturedImage('https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=1200&q=80');
     setFormFeaturedImageAlt('');
@@ -157,7 +180,7 @@ export default function Blogs() {
     setIsCustomSlug(true);
     setFormExcerpt(blog.excerpt || '');
     setFormContent(blog.content || '');
-    setFormCategory(blog.category || CATEGORY_OPTIONS[0]);
+    setFormCategory(blog.category || categoryOptions[0] || FALLBACK_CATEGORIES[0]);
     setFormAuthor(blog.author || 'GYM ON Editorial');
     setFormFeaturedImage(blog.featuredImage || '');
     setFormFeaturedImageAlt(blog.featuredImageAlt || blog.title || '');
@@ -175,8 +198,9 @@ export default function Blogs() {
       setIsUploadingThumb(true);
       const url = await adminApi.uploadBlogImage(file);
       setFormFeaturedImage(url);
+      toast.success('Featured image uploaded.');
     } catch (err: any) {
-      alert(err?.message || 'Failed to upload featured image');
+      toast.error(err?.message || 'Failed to upload featured image');
     } finally {
       setIsUploadingThumb(false);
     }
@@ -185,11 +209,11 @@ export default function Blogs() {
   // Save Blog (Draft or Publish)
   const handleSaveBlog = async (targetStatus: BlogStatus) => {
     if (!formTitle.trim()) {
-      alert('Please provide an article title');
+      toast.error('Please provide an article title');
       return;
     }
     if (!formContent.trim()) {
-      alert('Please write article content');
+      toast.error('Please write article content');
       return;
     }
 
@@ -296,18 +320,19 @@ export default function Blogs() {
     }
   };
 
+  if (isLoading && blogs.length === 0) {
+    return <BlogsSkeleton />;
+  }
+
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* 1. TOP HEADER & PRIMARY ACTION */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center space-x-2.5">
-            <BookOpen className="h-7 w-7 text-[#00A389]" />
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center space-x-2.5">
+            <BookOpen className="h-6 w-6 text-[#00A389]" />
             <span>Blog Articles & SEO</span>
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Author, publish, and manage SEO-optimized fitness guides and articles for the customer portal.
-          </p>
         </div>
 
         <button
@@ -406,7 +431,7 @@ export default function Blogs() {
               className="px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white text-slate-800 outline-none focus:border-[#00A389] font-medium"
             >
               <option value="All">All Categories</option>
-              {CATEGORY_OPTIONS.map((cat) => (
+              {categoryOptions.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
                 </option>
@@ -491,12 +516,17 @@ export default function Blogs() {
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
               {isLoading ? (
-                <tr>
-                  <td colSpan={7} className="py-16 text-center text-slate-400">
-                    <RefreshCw className="h-6 w-6 animate-spin mx-auto text-[#00A389] mb-2" />
-                    <span>Loading blog articles...</span>
-                  </td>
-                </tr>
+                [1, 2, 3, 4, 5].map((i) => (
+                  <tr key={i} className="animate-pulse">
+                    <td className="py-4 px-4"><div className="h-4 w-44 bg-slate-200 rounded" /></td>
+                    <td className="py-4 px-4"><div className="h-4 w-28 bg-slate-100 rounded" /></td>
+                    <td className="py-4 px-4"><div className="h-4 w-24 bg-slate-100 rounded" /></td>
+                    <td className="py-4 px-4"><div className="h-4 w-28 bg-slate-100 rounded" /></td>
+                    <td className="py-4 px-4"><div className="h-4 w-24 bg-slate-100 rounded" /></td>
+                    <td className="py-4 px-4"><div className="h-6 w-20 bg-slate-100 rounded-full" /></td>
+                    <td className="py-4 px-4 text-right"><div className="h-8 w-16 bg-slate-100 rounded-xl ml-auto" /></td>
+                  </tr>
+                ))
               ) : blogs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-16 text-center text-slate-400">
@@ -649,13 +679,13 @@ export default function Blogs() {
 
         {/* PAGINATION BAR */}
         {totalPages > 1 && (
-          <div className="px-4 py-3 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500">
-            <div>
+          <div className="px-4 py-3 bg-slate-50 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+            <div className="sm:w-1/3 text-center sm:text-left">
               Showing page <strong className="text-slate-800 font-bold">{page}</strong> of{' '}
               <strong className="text-slate-800 font-bold">{totalPages}</strong> ({totalCount} total)
             </div>
 
-            <div className="flex items-center space-x-1.5">
+            <div className="sm:w-1/3 flex items-center justify-center space-x-1.5">
               <button
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page <= 1}
@@ -671,6 +701,8 @@ export default function Blogs() {
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>
+
+            <div className="hidden sm:block sm:w-1/3" />
           </div>
         )}
       </div>
@@ -689,9 +721,6 @@ export default function Blogs() {
                   <h3 className="text-base font-black text-slate-900 tracking-tight">
                     {editingBlog ? 'Edit Blog Article' : 'Write New Blog Article'}
                   </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Draft, format, and optimize content for the public GYMON user application.
-                  </p>
                 </div>
               </div>
 
@@ -803,7 +832,10 @@ export default function Blogs() {
                         onChange={(e) => setFormCategory(e.target.value)}
                         className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white outline-none focus:border-[#00A389] font-medium"
                       >
-                        {CATEGORY_OPTIONS.map((cat) => (
+                        {(formCategory && !categoryOptions.includes(formCategory)
+                          ? [formCategory, ...categoryOptions]
+                          : categoryOptions
+                        ).map((cat) => (
                           <option key={cat} value={cat}>
                             {cat}
                           </option>

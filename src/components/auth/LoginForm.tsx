@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { GymOnLogo } from '../common/GymOnLogo';
 
 interface LoginFormProps {
   onSuccess?: () => void;
@@ -38,13 +39,7 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
 
         {/* Center Branding & Glowing Shield Icon */}
         <div className="my-auto py-12 flex flex-col items-center text-center">
-          <div className="flex items-center space-x-2 mb-2">
-            <span className="text-4xl lg:text-5xl font-black tracking-tight text-white">GYM</span>
-            <span className="text-4xl lg:text-5xl font-black tracking-tight text-[#00C49F]">ON</span>
-          </div>
-          <p className="text-sm font-semibold text-slate-300 tracking-wider">
-            Admin Portal
-          </p>
+          <GymOnLogo size="lg" className="mb-4" />
 
           {/* Central Shield Graphic */}
           <div className="mt-12 relative flex items-center justify-center">

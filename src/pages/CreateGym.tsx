@@ -1,28 +1,21 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   ArrowLeft,
-  Building2,
-  Image as ImageIcon,
   CheckCircle2,
   AlertCircle,
   Loader2,
   Trash2,
-  Plus,
-  Star,
-  Check,
-  Clock,
-  DollarSign,
-  Upload,
-  ShieldCheck,
-  MapPin,
-  Phone,
-  FileText,
   Sparkles,
-  User,
+  X,
 } from 'lucide-react';
-import type { IOpeningHour, ProviderItem } from '../types';
+import type { IOpeningHour, ProviderItem, GymItem } from '../types';
 import { adminApi } from '../api/adminApi';
+import { OperatingScheduleManager } from '../components/common/OperatingScheduleManager';
+import { LocationPickerMap } from '../components/common/LocationPickerMap';
+import { calculateNearbyAveragePrices } from '../utils/geoUtils';
+import { formatProviderId } from '../utils/idUtils';
 
 const POPULAR_FACILITIES = [
   'Cardio Equipment',
@@ -115,20 +108,43 @@ export default function CreateGym() {
   const [monthlyPrice, setMonthlyPrice] = useState<string>('1999');
   const [threeMonthPrice, setThreeMonthPrice] = useState<string>('4999');
 
-  const [latitude] = useState<string>('9.9312');
-  const [longitude] = useState<string>('76.2673');
+  const [latitude, setLatitude] = useState<string>('12.9716');
+  const [longitude, setLongitude] = useState<string>('77.5946');
+  const [platformGyms, setPlatformGyms] = useState<GymItem[]>([]);
+
+  // Compute nearby 3km average prices dynamically
+  const avgPrices = useMemo(() => {
+    return calculateNearbyAveragePrices(platformGyms, latitude, longitude, 3);
+  }, [platformGyms, latitude, longitude]);
+
+  const handleApplyAllAverages = () => {
+    if (!avgPrices) return;
+    setMonthlyPrice(String(avgPrices.monthly));
+    setDayPassPrice(String(avgPrices.dayPass));
+    setThreeMonthPrice(String(avgPrices.threeMonth));
+  };
 
   // Description & Template
   const [templateIndex, setTemplateIndex] = useState<number>(0);
   const [description, setDescription] = useState<string>('');
+  const [gymRules, setGymRules] = useState<string>('');
   const [isDescriptionEdited, setIsDescriptionEdited] = useState<boolean>(false);
+
+  // Master data options
+  const [availableCities, setAvailableCities] = useState<string[]>([
+    'Kochi', 'Bangalore', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune', 'Kolkata', 'Ahmedabad', 'Trivandrum', 'Calicut', 'Goa'
+  ]);
+  const [availableGymTypes, setAvailableGymTypes] = useState<string[]>([
+    'Unisex', 'Men Only', 'Women Only', 'CrossFit & Functional', 'Powerlifting Gym', '24/7 Access Club', 'Premium Fitness Center'
+  ]);
+  const [popularFacilities, setPopularFacilities] = useState<string[]>(POPULAR_FACILITIES);
 
   // Facilities
   const [facilities, setFacilities] = useState<string[]>([
-    'Air Conditioning',
-    'Free Weights',
     'Cardio Equipment',
+    'Free Weights',
     'Locker Rooms',
+    'Air Conditioning',
     'Wi-Fi',
   ]);
   const [customFacility, setCustomFacility] = useState<string>('');
@@ -158,8 +174,32 @@ export default function CreateGym() {
     text: string;
   } | null>(null);
 
-  // Load providers for attribution
+  // Load gyms & providers & master data
   useEffect(() => {
+    adminApi.getGyms().then((res) => {
+      const list = Array.isArray(res) ? res : (res as any)?.gyms || [];
+      setPlatformGyms(list);
+    }).catch(() => {});
+
+    Promise.all([
+      adminApi.getCities(),
+      adminApi.getGymTypes(),
+      adminApi.getFacilities(),
+    ]).then(([citiesData, typesData, facsData]) => {
+      if (Array.isArray(citiesData) && citiesData.length > 0) {
+        const cityNames = citiesData.filter((c) => c.status === 'Active').map((c) => c.name);
+        setAvailableCities((prev) => Array.from(new Set([...cityNames, ...prev])));
+      }
+      if (Array.isArray(typesData) && typesData.length > 0) {
+        const typeNames = typesData.filter((t) => t.status === 'Active').map((t) => t.name);
+        setAvailableGymTypes((prev) => Array.from(new Set([...typeNames, ...prev])));
+      }
+      if (Array.isArray(facsData) && facsData.length > 0) {
+        const facNames = facsData.filter((f) => f.status === 'Active').map((f) => f.name);
+        setPopularFacilities((prev) => Array.from(new Set([...prev, ...facNames])));
+      }
+    }).catch(() => {});
+
     adminApi.getProviders().then((res) => {
       const list = Array.isArray(res) ? res : (res as any)?.providers || [];
       setProviders(list);
@@ -261,15 +301,6 @@ export default function CreateGym() {
     setPhotos((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleMakeCover = (index: number) => {
-    if (index === 0) return;
-    setPhotos((prev) => {
-      const target = prev[index];
-      const rest = prev.filter((_, i) => i !== index);
-      return [target, ...rest];
-    });
-  };
-
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -292,40 +323,21 @@ export default function CreateGym() {
     });
   };
 
-  const handleHourChange = (
-    index: number,
-    field: keyof IOpeningHour,
-    val: any
-  ) => {
-    setOpeningHours((prev) => {
-      const copy = [...prev];
-      copy[index] = { ...copy[index], [field]: val };
-      return copy;
-    });
-  };
-
-  const handleApplyWeekdays = () => {
-    setOpeningHours((prev) =>
-      prev.map((h) => {
-        if (h.day === 'Saturday' || h.day === 'Sunday') return h;
-        return { ...h, open: '06:00 AM', close: '10:00 PM', isClosed: false };
-      })
-    );
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitWithStatus = async (chosenStatus: 'Live' | 'Draft') => {
     setFeedback(null);
 
     if (!gymName.trim()) {
+      toast.error('Please enter a valid gym name.');
       setFeedback({ type: 'error', text: 'Please enter a valid gym name.' });
       return;
     }
     if (!address.trim()) {
+      toast.error('Please enter the street address.');
       setFeedback({ type: 'error', text: 'Please enter the street address.' });
       return;
     }
     if (!dayPassPrice || Number(dayPassPrice) <= 0) {
+      toast.error('Please enter a valid day pass price.');
       setFeedback({ type: 'error', text: 'Please enter a valid day pass price.' });
       return;
     }
@@ -348,16 +360,17 @@ export default function CreateGym() {
         dayPassPrice: Number(dayPassPrice) || 150,
         monthlyMembershipPrice: Number(monthlyPrice) || 1999,
         threeMonthMembershipPrice: Number(threeMonthPrice) || 4999,
-        status: status === 'Live' ? 'Live' : 'Draft',
-        isApproved: status === 'Live',
-        isActive: status === 'Live',
+        status: chosenStatus === 'Live' ? 'Live' : 'Draft',
+        isApproved: chosenStatus === 'Live',
+        isActive: chosenStatus === 'Live',
         description: description.trim(),
+        gymRules: gymRules.trim(),
         facilities,
         photos: photos.length > 0 ? photos : [PHOTO_PRESETS[0].url],
         openingHours,
         gpsLocation: {
-          latitude: parseFloat(latitude) || 9.9312,
-          longitude: parseFloat(longitude) || 76.2673,
+          latitude: parseFloat(latitude) || 12.9716,
+          longitude: parseFloat(longitude) || 77.5946,
         },
         providerId: providerToUse.id || (providerToUse as any)._id,
         providerName: providerToUse.name,
@@ -370,9 +383,10 @@ export default function CreateGym() {
         `Registered gym ${created.gymName} under provider ${providerToUse.name}`
       );
 
+      toast.success(`Gym "${created.gymName}" created successfully!`);
       setFeedback({
         type: 'success',
-        text: `Gym "${created.gymName}" created successfully under ${providerToUse.name}! Redirecting...`,
+        text: `Gym "${created.gymName}" (${created.gymId || 'registered'}) created successfully under ${providerToUse.name}! Redirecting...`,
       });
 
       setTimeout(() => {
@@ -383,66 +397,81 @@ export default function CreateGym() {
         }
       }, 1200);
     } catch (err: any) {
+      const msg = err?.message || 'Failed to create gym facility.';
+      toast.error(msg);
       setFeedback({
         type: 'error',
-        text: err?.message || 'Failed to create gym facility.',
+        text: msg,
       });
       setIsSubmitting(false);
     }
   };
 
-  return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-16 font-sans">
-      {/* 1. TOP BREADCRUMB & HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div className="flex items-center space-x-3 sm:space-x-4 min-w-0">
-          <button
-            type="button"
-            onClick={() => {
-              if (passedProviderId) {
-                navigate(`/providers/${passedProviderId}`);
-              } else {
-                navigate('/gyms');
-              }
-            }}
-            className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer shadow-xs shrink-0"
-            title="Return to Previous Page"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-          <div className="min-w-0">
-            <div className="flex items-center space-x-2 text-[10px] sm:text-[11px] font-semibold text-slate-400 uppercase tracking-wider truncate">
-              <span>{passedProviderName ? `Provider: ${passedProviderName}` : 'Gyms'}</span>
-              <span>/</span>
-              <span className="text-slate-700 truncate">Create New Gym</span>
-            </div>
-            <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight flex items-center space-x-2 truncate">
-              <span className="truncate">Register New Fitness Center</span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E6F9F2] text-[#00A389] shrink-0">
-                New Listing
-              </span>
-            </h1>
-          </div>
-        </div>
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitWithStatus(status);
+  };
 
-        <div className="flex items-center space-x-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => {
-              if (passedProviderId) {
-                navigate(`/providers/${passedProviderId}`);
-              } else {
-                navigate('/gyms');
-              }
-            }}
-            className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-colors cursor-pointer"
-          >
-            Cancel
-          </button>
+  const wordCount = description.trim() ? description.trim().split(/\s+/).length : 0;
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-5 pb-24 font-sans text-slate-800">
+      {/* 1. TOP HEADER & NAVIGATION */}
+      <div className="space-y-2">
+        <button
+          type="button"
+          onClick={() => {
+            if (passedProviderId) {
+              navigate(`/providers/${passedProviderId}`);
+            } else {
+              navigate('/gyms');
+            }
+          }}
+          className="inline-flex items-center space-x-1.5 text-xs text-slate-500 hover:text-[#00A389] transition-colors font-medium cursor-pointer group"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 text-slate-400 group-hover:text-[#00A389] group-hover:-translate-x-0.5 transition-transform" />
+          <span>Back to {selectedProvider?.name || passedProviderName || 'Gyms'}</span>
+        </button>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              Register new fitness center
+            </h1>
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
+              Provider: {selectedProvider?.name || passedProviderName || 'Select provider'}
+            </p>
+          </div>
+
+          {/* Live / Draft Status Pill Toggle */}
+          <div className="flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200 self-start sm:self-auto shrink-0">
+            <button
+              type="button"
+              onClick={() => setStatus('Live')}
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                status === 'Live'
+                  ? 'bg-white text-emerald-700 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Live
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatus('Draft')}
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                status === 'Draft'
+                  ? 'bg-white text-slate-800 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Draft
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Global Feedback Banner */}
+      {/* Global Feedback Alert */}
       {feedback && (
         <div
           className={`p-4 rounded-2xl border text-xs font-semibold flex items-center justify-between shadow-xs animate-in fade-in ${
@@ -453,9 +482,9 @@ export default function CreateGym() {
         >
           <div className="flex items-center space-x-2">
             {feedback.type === 'success' ? (
-              <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
             ) : (
-              <AlertCircle className="h-5 w-5 text-rose-600 shrink-0" />
+              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
             )}
             <span>{feedback.text}</span>
           </div>
@@ -469,699 +498,489 @@ export default function CreateGym() {
         </div>
       )}
 
-      {/* Admin Verification Notice */}
-      <div className="bg-amber-50/90 border border-amber-200/90 rounded-2xl p-4 flex items-start space-x-3 text-xs text-amber-900 shadow-2xs">
-        <Clock className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-        <div className="space-y-0.5">
-          <p className="font-bold text-amber-900">Admin Registration Mode</p>
-          <p className="text-amber-800 leading-relaxed text-xs">
-            Adding a verified fitness center under{' '}
-            <strong className="text-amber-950 font-bold">
-              {selectedProvider?.name || passedProviderName || 'Selected Provider'}
-            </strong>
-            . Facilities saved as &quot;Live&quot; are instantly discoverable by customers on the GYMON platform.
-          </p>
-        </div>
+      {/* Green Banner: Pre-approved No Verification */}
+      <div className="p-3.5 bg-[#EAFBF5] border border-[#B7EFDF] rounded-xl flex items-center space-x-2.5 text-xs text-[#007D69] font-medium">
+        <CheckCircle2 className="h-4 w-4 text-[#00A389] shrink-0" />
+        <span>No verification needed. Gyms added from the admin portal are pre-approved and go live immediately.</span>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* ============================================================== */}
-        {/* SECTION 1: BASIC DETAILS & PRICING                             */}
+        {/* CARD 1: BASIC DETAILS                                          */}
         {/* ============================================================== */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
-          {/* Card Header Bar */}
-          <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-gradient-to-r from-white via-white to-slate-50/60">
-            <div className="flex items-center space-x-3.5">
-              <div className="h-10 w-10 rounded-xl bg-teal-50 border border-teal-100 text-[#00A389] flex items-center justify-center shrink-0">
-                <Building2 className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <h2 className="text-sm font-bold text-slate-900">1. Basic Information & Pricing</h2>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
-                    Step 1
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 font-medium">
-                  Provide primary identification, location, membership rates, and public status.
-                </p>
-              </div>
-            </div>
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+          <h2 className="text-sm font-bold text-slate-900">Basic details</h2>
 
-            {/* Status Selector */}
-            <div className="flex items-center space-x-2 self-start sm:self-auto">
-              <span className="text-xs font-bold text-slate-500">Listing Status:</span>
-              <div className="inline-flex p-1 bg-slate-100 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setStatus('Live')}
-                  className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                    status === 'Live'
-                      ? 'bg-white text-emerald-700 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  Live (Active)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStatus('Draft')}
-                  className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                    status === 'Draft'
-                      ? 'bg-white text-amber-700 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  Draft (Offline)
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Form Body */}
-          <div className="p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6">
-            {/* Provider Selection */}
-            <div className="p-4 bg-slate-50 border border-slate-200/90 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* Provider Summary Pill Box */}
+          {selectedProvider && (
+            <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-3 flex items-center justify-between">
               <div className="flex items-center space-x-3">
-                <div className="h-9 w-9 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center font-bold text-xs shrink-0">
-                  <User className="h-4 w-4" />
+                <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center uppercase">
+                  {(selectedProvider.name || 'P').charAt(0)}
                 </div>
                 <div>
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                    Operating Provider
-                  </span>
-                  <span className="font-black text-slate-900 text-sm">
-                    {selectedProvider?.name || passedProviderName || 'Select Provider'}
-                  </span>
-                  {selectedProvider?.providerId && (
-                    <span className="ml-2 font-mono text-[10px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
-                      {selectedProvider.providerId}
-                    </span>
-                  )}
+                  <div className="text-xs font-bold text-slate-900">{selectedProvider.name}</div>
+                  <div className="text-[10px] text-slate-400 font-medium">Existing provider</div>
                 </div>
               </div>
+              <div className="px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[11px] font-mono font-bold">
+                {formatProviderId(selectedProvider.providerId || selectedProvider.id)}
+              </div>
+            </div>
+          )}
 
-              {!passedProviderId && providers.length > 0 && (
-                <div className="flex items-center space-x-2">
-                  <span className="text-xs text-slate-500 font-semibold">Change:</span>
-                  <select
-                    value={selectedProviderId}
-                    onChange={(e) => setSelectedProviderId(e.target.value)}
-                    className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#00A389]"
-                  >
-                    {providers.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.providerId || 'Provider'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+          <div className="space-y-4 pt-1">
+            {/* Gym name */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">Gym name *</label>
+              <input
+                type="text"
+                value={gymName}
+                onChange={(e) => setGymName(e.target.value)}
+                placeholder="e.g. Iron Forge Elite Fitness"
+                required
+                className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389]"
+              />
             </div>
 
-            {/* Grid 1: Name, Phone, City, Address */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="sm:col-span-2 space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Gym / Center Name <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <Building2 className="h-4 w-4 absolute left-3.5 top-3 text-slate-400" />
-                  <input
-                    type="text"
-                    required
-                    value={gymName}
-                    onChange={(e) => setGymName(e.target.value)}
-                    placeholder="e.g. Iron Forge Elite Fitness"
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A389]/20 focus:border-[#00A389]"
-                  />
-                </div>
-              </div>
-
+            {/* 3-Column Row: Contact Phone, City, Facility Type */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Contact Phone <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <Phone className="h-4 w-4 absolute left-3.5 top-3 text-slate-400" />
-                  <input
-                    type="text"
-                    required
-                    value={phoneNumber}
-                    onChange={(e) => setPhoneNumber(e.target.value)}
-                    placeholder="e.g. +91 98765 43210"
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A389]/20 focus:border-[#00A389]"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  City <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <MapPin className="h-4 w-4 absolute left-3.5 top-3 text-slate-400" />
-                  <select
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A389]/20 focus:border-[#00A389]"
-                  >
-                    <option value="Kochi">Kochi</option>
-                    <option value="Bangalore">Bangalore</option>
-                    <option value="Thrissur">Thrissur</option>
-                    <option value="Calicut">Calicut</option>
-                    <option value="Trivandrum">Trivandrum</option>
-                    <option value="Mumbai">Mumbai</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="sm:col-span-2 lg:col-span-3 space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Physical Street Address <span className="text-rose-500">*</span>
-                </label>
+                <label className="text-xs font-bold text-slate-700">Contact phone *</label>
                 <input
-                  type="text"
+                  type="tel"
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  placeholder="+919745118290"
                   required
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="e.g. 104, 12th Main Road, 4th Block, Koramangala"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A389]/20 focus:border-[#00A389]"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389]"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700">
-                  Facility Type
-                </label>
+                <label className="text-xs font-bold text-slate-700">City *</label>
+                <select
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389] cursor-pointer"
+                >
+                  {availableCities.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-slate-700">Facility type</label>
                 <select
                   value={gymType}
                   onChange={(e) => setGymType(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A389]/20 focus:border-[#00A389]"
+                  className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389] cursor-pointer"
                 >
-                  <option value="Unisex">Unisex</option>
-                  <option value="Men Only">Men Only</option>
-                  <option value="Women Only">Women Only</option>
-                  <option value="CrossFit">CrossFit & Functional</option>
+                  {availableGymTypes.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
                 </select>
               </div>
             </div>
 
-            {/* Pricing Section (Day Pass, 1 Month, 3 Months) */}
-            <div className="pt-2 border-t border-slate-100">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                <label className="text-xs font-bold text-slate-900 flex items-center space-x-1.5">
-                  <DollarSign className="h-4 w-4 text-[#00A389]" />
-                  <span>Pricing Plans (₹ INR)</span>
-                </label>
-                <div className="flex items-center space-x-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDayPassPrice('150');
-                      setMonthlyPrice('1999');
-                      setThreeMonthPrice('4999');
-                    }}
-                    className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100/80 border border-teal-200 text-[#00A389] text-[11px] font-bold transition-all cursor-pointer shadow-2xs"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    <span>Apply Standard Rates</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {/* Day Pass */}
-                <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700">Day Pass Price</span>
-                    <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">
-                      Required
-                    </span>
-                  </div>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-400">₹</span>
-                    <input
-                      type="number"
-                      required
-                      min="0"
-                      step="1"
-                      value={dayPassPrice}
-                      onChange={(e) => setDayPassPrice(e.target.value)}
-                      placeholder="150"
-                      className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00A389]/20 focus:border-[#00A389]"
-                    />
-                  </div>
-                  <p className="text-[10px] text-slate-400">Single entry walk-in rate.</p>
-                </div>
-
-                {/* 1 Month Membership */}
-                <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700">1 Month Price</span>
-                    <span className="text-[10px] font-medium text-slate-400">Monthly</span>
-                  </div>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-400">₹</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={monthlyPrice}
-                      onChange={(e) => setMonthlyPrice(e.target.value)}
-                      placeholder="1999"
-                      className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00A389]/20 focus:border-[#00A389]"
-                    />
-                  </div>
-                  <p className="text-[10px] text-slate-400">Regular 1-month plan.</p>
-                </div>
-
-                {/* 3 Months Membership */}
-                <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700">3 Months Price</span>
-                    <span className="text-[10px] font-bold text-teal-600 bg-teal-50 px-2 py-0.5 rounded">
-                      Quarterly
-                    </span>
-                  </div>
-                  <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-400">₹</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={threeMonthPrice}
-                      onChange={(e) => setThreeMonthPrice(e.target.value)}
-                      placeholder="4999"
-                      className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00A389]/20 focus:border-[#00A389]"
-                    />
-                  </div>
-                  <p className="text-[10px] text-slate-400">3-month discounted bundle.</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Description */}
-            <div className="pt-2 border-t border-slate-100 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-900 flex items-center space-x-1.5">
-                  <FileText className="h-4 w-4 text-[#00A389]" />
-                  <span>Gym Description & About Us</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={handleNextTemplate}
-                  className="inline-flex items-center space-x-1 text-[11px] font-semibold text-[#00A389] hover:text-[#008770] transition-colors px-2.5 py-1 rounded-lg hover:bg-[#00A389]/10 cursor-pointer"
-                  title="Generate another template"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Suggest Another Template</span>
-                </button>
-              </div>
-              <textarea
-                rows={3}
-                value={description}
-                onChange={(e) => {
-                  setDescription(e.target.value);
-                  setIsDescriptionEdited(true);
-                }}
-                placeholder="Highlight state-of-the-art machinery, specialized training zones, certified coaches, and member atmosphere..."
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A389]/20 focus:border-[#00A389] leading-relaxed transition-all"
+            {/* Street address */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700">Street address *</label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="e.g. 104, 12th Main Road, Koramangala"
+                required
+                className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389]"
               />
-              <p className="text-[11px] text-slate-400">
-                ✨ Pre-filled with an intelligent template personalized to the gym name and location. You can freely edit or cycle templates.
-              </p>
-            </div>
-
-            {/* Facilities Chips */}
-            <div className="pt-2 border-t border-slate-100 space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-bold text-slate-900">
-                  Facilities & Amenities ({facilities.length} selected)
-                </label>
-                <span className="text-[11px] text-slate-400">Click to toggle amenities</span>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {POPULAR_FACILITIES.map((facility) => {
-                  const isSelected = facilities.includes(facility);
-                  return (
-                    <button
-                      key={facility}
-                      type="button"
-                      onClick={() => toggleFacility(facility)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#00A389] text-white shadow-xs'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {isSelected ? (
-                        <Check className="h-3 w-3 stroke-[3]" />
-                      ) : (
-                        <Plus className="h-3 w-3 text-slate-400" />
-                      )}
-                      <span>{facility}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Add Custom Facility */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
-                <input
-                  type="text"
-                  value={customFacility}
-                  onChange={(e) => setCustomFacility(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddCustomFacility();
-                    }
-                  }}
-                  placeholder="Add custom facility (e.g. Olympic Lifting Platform)"
-                  className="flex-1 sm:max-w-xs px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#00A389]"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddCustomFacility}
-                  className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer text-center"
-                >
-                  Add Custom
-                </button>
-              </div>
-            </div>
-
-            {/* Operating Schedule */}
-            <div className="pt-2 border-t border-slate-100 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <label className="text-xs font-bold text-slate-900 flex items-center space-x-1.5">
-                    <Clock className="h-4 w-4 text-[#00A389]" />
-                    <span>Operating Hours & Schedule</span>
-                  </label>
-                  <p className="text-[11px] text-slate-400">
-                    Set weekly facility timings for customer check-ins and day pass bookings.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleApplyWeekdays}
-                  className="text-xs font-bold text-[#00A389] hover:underline cursor-pointer"
-                >
-                  Set Weekdays 06:00 AM - 10:00 PM
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {openingHours.map((hour, idx) => (
-                  <div
-                    key={hour.day}
-                    className={`p-2.5 rounded-xl border text-xs flex items-center justify-between ${
-                      hour.isClosed
-                        ? 'bg-slate-50 border-slate-200 text-slate-400'
-                        : 'bg-white border-slate-200 text-slate-800'
-                    }`}
-                  >
-                    <span className="font-bold w-24 shrink-0">{hour.day}</span>
-                    {hour.isClosed ? (
-                      <span className="text-[11px] font-semibold text-rose-500">
-                        Closed
-                      </span>
-                    ) : (
-                      <div className="flex items-center space-x-1 font-mono text-[11px]">
-                        <input
-                          type="text"
-                          value={hour.open}
-                          onChange={(e) =>
-                            handleHourChange(idx, 'open', e.target.value)
-                          }
-                          className="w-16 px-1.5 py-0.5 rounded border border-slate-200 text-center"
-                        />
-                        <span>-</span>
-                        <input
-                          type="text"
-                          value={hour.close}
-                          onChange={(e) =>
-                            handleHourChange(idx, 'close', e.target.value)
-                          }
-                          className="w-16 px-1.5 py-0.5 rounded border border-slate-200 text-center"
-                        />
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleHourChange(idx, 'isClosed', !hour.isClosed)
-                      }
-                      className="ml-2 text-[10px] font-bold text-slate-500 hover:text-slate-800 underline cursor-pointer"
-                    >
-                      {hour.isClosed ? 'Open' : 'Close'}
-                    </button>
-                  </div>
-                ))}
-              </div>
             </div>
           </div>
         </div>
 
         {/* ============================================================== */}
-        {/* SECTION 2: PHOTOS & MEDIA (PRESETS & UPLOAD)                   */}
+        {/* CARD 2: PRICING (₹ INR)                                        */}
         {/* ============================================================== */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
-          <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-gradient-to-r from-white via-white to-slate-50/60">
-            <div className="flex items-center space-x-3.5">
-              <div className="h-10 w-10 rounded-xl bg-teal-50 border border-teal-100 text-[#00A389] flex items-center justify-center shrink-0">
-                <ImageIcon className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <h2 className="text-sm font-bold text-slate-900">2. Photos & Media Showcase</h2>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
-                    Step 2
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 font-medium">
-                  Add gym photos to showcase equipment, facilities, and studios. The first photo is your primary cover.
-                </p>
-              </div>
-            </div>
-
-            <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto">
-              {photos.length} Photos Selected
-            </span>
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 className="text-sm font-bold text-slate-900">Pricing (₹ INR)</h2>
+            {avgPrices && (
+              <button
+                type="button"
+                onClick={handleApplyAllAverages}
+                className="text-xs font-bold text-[#00A389] hover:text-[#008f78] bg-teal-50/80 hover:bg-teal-100/80 px-3.5 py-1.5 rounded-xl border border-teal-200 transition-all cursor-pointer self-start sm:self-auto"
+              >
+                Apply suggested prices
+              </button>
+            )}
           </div>
 
-          <div className="p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6">
-            {/* Quick Showcase Photo Presets */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-bold text-slate-700">
-                  Quick Showcase Photo Presets
-                </label>
-                <span className="text-[11px] text-slate-400">
-                  Click preset to toggle in gallery
-                </span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {PHOTO_PRESETS.map((preset) => {
-                  const isSelected = photos.includes(preset.url);
-                  return (
-                    <button
-                      key={preset.name}
-                      type="button"
-                      onClick={() => togglePhotoPreset(preset.url)}
-                      className={`relative rounded-xl overflow-hidden aspect-video border text-left group transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-[#00A389] ring-2 ring-[#00A389]/40 shadow-md'
-                          : 'border-slate-200 hover:border-slate-300 opacity-75 hover:opacity-100'
-                      }`}
-                    >
-                      <img
-                        src={preset.url}
-                        alt={preset.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent flex flex-col justify-between p-2">
-                        <div className="flex justify-end">
-                          {isSelected && (
-                            <div className="h-4 w-4 rounded-full bg-[#00A389] text-white flex items-center justify-center shadow-xs">
-                              <Check className="h-2.5 w-2.5 stroke-[3]" />
-                            </div>
-                          )}
-                        </div>
-                        <span className="text-[11px] font-bold text-white leading-tight drop-shadow-xs">
-                          {preset.name}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Direct Upload Dropzone */}
-            <div className="p-6 border-2 border-dashed border-teal-200 rounded-2xl bg-teal-50/30 hover:bg-teal-50/60 transition-colors flex flex-col items-center justify-center text-center space-y-3">
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                onChange={handleFileUpload}
-                className="hidden"
-                id="admin-gym-upload"
-              />
-              <div className="h-12 w-12 rounded-2xl bg-[#00A389]/10 text-[#00A389] flex items-center justify-center">
-                {isUploading ? (
-                  <Loader2 className="h-6 w-6 animate-spin text-[#00A389]" />
-                ) : (
-                  <Upload className="h-6 w-6" />
-                )}
-              </div>
-              <div>
-                <p className="text-xs font-bold text-slate-800">
-                  {isUploading
-                    ? 'Processing images...'
-                    : 'Upload photos directly from your device'}
-                </p>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  High-speed upload (PNG, JPG, WEBP up to 10MB each)
-                </p>
-              </div>
-
-              <label
-                htmlFor="admin-gym-upload"
-                className={`px-5 py-2.5 bg-[#00A389] hover:bg-[#00917a] text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center space-x-2 cursor-pointer ${
-                  isUploading ? 'opacity-50 pointer-events-none' : ''
-                }`}
-              >
-                <Upload className="h-4 w-4" />
-                <span>{isUploading ? 'Processing...' : 'Choose Photos to Upload'}</span>
-              </label>
-            </div>
-
-            {/* Direct Photo URL Input */}
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-700">
-                Or Add Direct Photo URL
-              </label>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+            {/* Monthly Card */}
+            <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/40 space-y-3">
+              <h3 className="text-xs font-bold text-slate-900">Monthly</h3>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">₹</span>
                 <input
-                  type="url"
-                  value={newPhotoUrl}
-                  onChange={(e) => setNewPhotoUrl(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddPhotoUrl();
-                    }
-                  }}
-                  placeholder="https://images.unsplash.com/photo-..."
-                  className="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A389]/20 focus:border-[#00A389]"
+                  type="number"
+                  value={monthlyPrice}
+                  onChange={(e) => setMonthlyPrice(e.target.value)}
+                  placeholder="1999"
+                  className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389]"
                 />
+              </div>
+              {avgPrices && (
                 <button
                   type="button"
-                  onClick={handleAddPhotoUrl}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center space-x-1.5"
+                  onClick={() => setMonthlyPrice(String(avgPrices.monthly))}
+                  className="text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 px-2.5 py-1 rounded-lg transition-colors cursor-pointer w-full text-center"
                 >
-                  <Plus className="h-4 w-4" />
-                  <span>Add URL</span>
+                  Use ₹{avgPrices.monthly}
                 </button>
-              </div>
+              )}
             </div>
 
-            {/* Photos Preview Grid */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  Gallery Showcase ({photos.length})
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  The first photo is the primary listing thumbnail
-                </span>
+            {/* Day pass Card */}
+            <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/40 space-y-3">
+              <h3 className="text-xs font-bold text-slate-900">Day pass</h3>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">₹</span>
+                <input
+                  type="number"
+                  value={dayPassPrice}
+                  onChange={(e) => setDayPassPrice(e.target.value)}
+                  placeholder="150"
+                  required
+                  className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389]"
+                />
               </div>
+              {avgPrices && (
+                <button
+                  type="button"
+                  onClick={() => setDayPassPrice(String(avgPrices.dayPass))}
+                  className="text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 px-2.5 py-1 rounded-lg transition-colors cursor-pointer w-full text-center"
+                >
+                  Use ₹{avgPrices.dayPass}
+                </button>
+              )}
+            </div>
 
-              {photos.length === 0 ? (
-                <div className="p-8 text-center border border-dashed border-slate-200 rounded-2xl space-y-1">
-                  <ImageIcon className="h-8 w-8 text-slate-300 mx-auto" />
-                  <p className="text-xs font-bold text-slate-600">No photos uploaded yet</p>
-                  <p className="text-[11px] text-slate-400">
-                    Upload gym equipment, facility and studio pictures above.
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                  {photos.map((url, idx) => {
-                    const isCover = idx === 0;
-                    return (
-                      <div
-                        key={idx}
-                        className={`group relative rounded-2xl overflow-hidden border bg-slate-900 aspect-video flex flex-col justify-between transition-all ${
-                          isCover
-                            ? 'border-[#00A389] ring-2 ring-[#00A389]/30 shadow-md'
-                            : 'border-slate-200 hover:shadow-md'
-                        }`}
-                      >
-                        <img
-                          src={url}
-                          alt={`Gym Photo ${idx + 1}`}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-
-                        {/* Cover / Remove Controls */}
-                        <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between">
-                          {isCover ? (
-                            <span className="px-2 py-0.5 rounded-full bg-[#00A389] text-white text-[10px] font-bold flex items-center space-x-1 shadow-md">
-                              <Star className="h-3 w-3 fill-white" />
-                              <span>Cover</span>
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleMakeCover(idx)}
-                              className="px-2 py-0.5 rounded-full bg-black/60 hover:bg-black/80 text-white text-[10px] font-bold backdrop-blur-xs transition-colors cursor-pointer"
-                            >
-                              Make Cover
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => handleRemovePhoto(idx)}
-                            className="p-1.5 rounded-full bg-black/60 hover:bg-rose-600 text-white transition-colors cursor-pointer"
-                            title="Remove photo"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-
-                        <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/60 text-white text-[9px] font-mono">
-                          #{idx + 1}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+            {/* Quarterly Card */}
+            <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/40 space-y-3">
+              <h3 className="text-xs font-bold text-slate-900">Quarterly</h3>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-bold">₹</span>
+                <input
+                  type="number"
+                  value={threeMonthPrice}
+                  onChange={(e) => setThreeMonthPrice(e.target.value)}
+                  placeholder="4999"
+                  className="w-full pl-7 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389]"
+                />
+              </div>
+              {avgPrices && (
+                <button
+                  type="button"
+                  onClick={() => setThreeMonthPrice(String(avgPrices.threeMonth))}
+                  className="text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200 px-2.5 py-1 rounded-lg transition-colors cursor-pointer w-full text-center"
+                >
+                  Use ₹{avgPrices.threeMonth}
+                </button>
               )}
             </div>
           </div>
+        </div>
+
+        {/* ============================================================== */}
+        {/* CARD 3: LOCATION                                               */}
+        {/* ============================================================== */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+          <LocationPickerMap
+            latitude={latitude}
+            longitude={longitude}
+            address={address}
+            city={city}
+            label="Location"
+            onLocationChange={(coords) => {
+              setLatitude(coords.latitude);
+              setLongitude(coords.longitude);
+              if (coords.address && !address) setAddress(coords.address);
+              if (coords.city) setCity(coords.city);
+            }}
+          />
+        </div>
+
+        {/* ============================================================== */}
+        {/* CARD 4: ABOUT THE GYM                                          */}
+        {/* ============================================================== */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 className="text-sm font-bold text-slate-900">About the gym</h2>
+            <button
+              type="button"
+              onClick={handleNextTemplate}
+              className="text-xs font-bold text-[#00A389] hover:text-[#008f78] bg-teal-50/80 hover:bg-teal-100/80 px-3.5 py-1.5 rounded-xl border border-teal-200 transition-all cursor-pointer flex items-center space-x-1.5 self-start sm:self-auto"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Suggest another template</span>
+            </button>
+          </div>
+
+          <div className="space-y-1.5">
+            <textarea
+              rows={4}
+              value={description}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                setIsDescriptionEdited(true);
+              }}
+              placeholder="Describe your gym, coaching style, and what makes it different..."
+              className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389] leading-relaxed"
+            />
+            <div className="text-right text-[11px] text-slate-400 font-medium">
+              {wordCount} / 250 words
+            </div>
+          </div>
+        </div>
+
+        {/* ============================================================== */}
+        {/* CARD 4B: GYM RULES                                             */}
+        {/* ============================================================== */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-3">
+          <h2 className="text-sm font-bold text-slate-900">Gym rules</h2>
+          <textarea
+            rows={3}
+            value={gymRules}
+            onChange={(e) => setGymRules(e.target.value)}
+            placeholder="e.g. Carry clean indoor shoes, wipe equipment after use, bring a workout towel..."
+            className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389] leading-relaxed"
+          />
+        </div>
+
+        {/* ============================================================== */}
+        {/* CARD 5: FACILITIES & AMENITIES                                 */}
+        {/* ============================================================== */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Facilities & amenities</h2>
+            <p className="text-xs text-slate-500">{facilities.length} selected</p>
+          </div>
+
+          {/* Amenities Pills */}
+          <div className="flex flex-wrap gap-2 pt-1">
+            {popularFacilities.map((facility) => {
+              const isSelected = facilities.includes(facility);
+              return (
+                <button
+                  key={facility}
+                  type="button"
+                  onClick={() => toggleFacility(facility)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer flex items-center space-x-1.5 border ${
+                    isSelected
+                      ? 'bg-[#00A389] text-white border-[#00A389]'
+                      : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  <span>{isSelected ? '✓' : '+'}</span>
+                  <span>{facility}</span>
+                </button>
+              );
+            })}
+
+            {/* Custom Amenities rendered as active pills with remove button */}
+            {facilities
+              .filter((f) => !POPULAR_FACILITIES.includes(f))
+              .map((custom) => (
+                <span
+                  key={custom}
+                  className="px-3 py-1.5 rounded-full text-xs font-medium bg-[#00A389] text-white flex items-center space-x-1.5"
+                >
+                  <span>✓</span>
+                  <span>{custom}</span>
+                  <button
+                    type="button"
+                    onClick={() => toggleFacility(custom)}
+                    className="hover:bg-white/20 rounded-full p-0.5 ml-1 transition-colors cursor-pointer"
+                    title="Remove custom amenity"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+          </div>
+
+          {/* Add Custom Facility Input Row */}
+          <div className="flex items-center gap-2 pt-2">
+            <input
+              type="text"
+              value={customFacility}
+              onChange={(e) => setCustomFacility(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddCustomFacility();
+                }
+              }}
+              placeholder="Add your own, e.g. Olympic lifting platform"
+              className="flex-1 px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389]"
+            />
+            <button
+              type="button"
+              onClick={handleAddCustomFacility}
+              className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
+            >
+              Add
+            </button>
+          </div>
+        </div>
+
+        {/* ============================================================== */}
+        {/* CARD 6: OPENING HOURS                                          */}
+        {/* ============================================================== */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+          <h2 className="text-sm font-bold text-slate-900">Opening hours</h2>
+
+          <OperatingScheduleManager
+            value={openingHours}
+            onChange={setOpeningHours}
+            layout="rows"
+          />
+        </div>
+
+        {/* ============================================================== */}
+        {/* CARD 7: PHOTOS                                                 */}
+        {/* ============================================================== */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900">Photos</h2>
+            <span className="text-xs font-bold text-slate-400">
+              {photos.length} added
+            </span>
+          </div>
+
+          {/* Quick presets 4 dark tiles */}
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-slate-500">Quick presets</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {PHOTO_PRESETS.map((preset) => {
+                const isSelected = photos.includes(preset.url);
+                return (
+                  <button
+                    key={preset.name}
+                    type="button"
+                    onClick={() => togglePhotoPreset(preset.url)}
+                    className={`relative h-20 rounded-xl overflow-hidden text-left p-3 flex flex-col justify-end transition-all cursor-pointer group border ${
+                      isSelected
+                        ? 'border-[#00A389] ring-2 ring-[#00A389]/30'
+                        : 'border-slate-800/80 hover:border-slate-700'
+                    }`}
+                  >
+                    <img
+                      src={preset.url}
+                      alt={preset.name}
+                      className="absolute inset-0 w-full h-full object-cover brightness-50 group-hover:scale-105 transition-transform duration-300"
+                    />
+                    <div className="relative z-10 flex items-center justify-between w-full">
+                      <span className="text-[11px] font-bold text-white drop-shadow">
+                        {preset.name}
+                      </span>
+                      {isSelected && (
+                        <span className="h-4 w-4 rounded-full bg-[#00A389] text-white flex items-center justify-center text-[10px]">
+                          ✓
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* File Upload Box */}
+          <div className="border border-dashed border-slate-200 rounded-2xl p-6 text-center bg-slate-50/50">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/*"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={isUploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="px-5 py-2.5 bg-[#00A389] hover:bg-[#008f78] text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer disabled:opacity-50"
+            >
+              {isUploading ? (
+                <span className="flex items-center space-x-1.5">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Processing...</span>
+                </span>
+              ) : (
+                'Choose photos'
+              )}
+            </button>
+          </div>
+
+          {/* Manual URL Input */}
+          <div className="flex items-center gap-2">
+            <input
+              type="url"
+              value={newPhotoUrl}
+              onChange={(e) => setNewPhotoUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddPhotoUrl();
+                }
+              }}
+              placeholder="Or paste a photo URL"
+              className="flex-1 px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#00A389] focus:ring-1 focus:ring-[#00A389]"
+            />
+            <button
+              type="button"
+              onClick={handleAddPhotoUrl}
+              className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
+            >
+              Add URL
+            </button>
+          </div>
+
+          {/* Thumbnails Gallery */}
+          {photos.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 pt-2">
+              {photos.map((url, idx) => (
+                <div
+                  key={idx}
+                  className="relative group rounded-xl overflow-hidden aspect-video border border-slate-200 bg-slate-100 shadow-2xs"
+                >
+                  <img src={url} alt={`Gym photo ${idx + 1}`} className="w-full h-full object-cover" />
+                  {idx === 0 && (
+                    <span className="absolute top-1.5 left-1.5 bg-[#00A389] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md shadow">
+                      Cover
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePhoto(idx)}
+                    className="absolute top-1.5 right-1.5 bg-slate-900/80 hover:bg-rose-600 text-white rounded-md p-1 transition-colors opacity-0 group-hover:opacity-100 cursor-pointer"
+                    title="Delete photo"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* ============================================================== */}
         {/* BOTTOM ACTION BAR                                              */}
         {/* ============================================================== */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-6 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3.5 sm:gap-4">
-          <div className="flex items-center space-x-2 text-slate-500 text-xs w-full sm:w-auto">
-            <ShieldCheck className="h-4 w-4 text-[#00A389] shrink-0" />
-            <span className="truncate">
-              Status:{' '}
-              <strong className="text-slate-900">
-                {status === 'Live' ? 'Live on GYMON' : 'Draft Mode'}
-              </strong>
-            </span>
-          </div>
-
-          <div className="flex items-center space-x-3 w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-4 pt-4 border-t border-slate-200/80">
+          <div className="flex items-center space-x-3 self-end sm:self-auto">
             <button
               type="button"
               onClick={() => {
@@ -1171,25 +990,32 @@ export default function CreateGym() {
                   navigate('/gyms');
                 }
               }}
-              className="flex-1 sm:flex-initial px-5 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer text-center"
+              className="px-4 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
             >
               Cancel
             </button>
+
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => submitWithStatus('Draft')}
+              className="px-4 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold rounded-xl transition-all cursor-pointer disabled:opacity-50"
+            >
+              Save as draft
+            </button>
+
             <button
               type="submit"
-              disabled={isSubmitting || isUploading}
-              className="flex-1 sm:flex-initial px-6 sm:px-8 py-2.5 bg-gradient-to-r from-[#00A389] to-[#00C49F] hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-md shadow-[#00A389]/20 transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={isSubmitting}
+              className="px-6 py-2.5 bg-[#00A389] hover:bg-[#008f78] text-white text-xs font-bold rounded-xl transition-all shadow-md cursor-pointer disabled:opacity-50 flex items-center space-x-1.5"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin text-white" />
-                  <span>Registering Gym Facility...</span>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Registering...</span>
                 </>
               ) : (
-                <>
-                  <Sparkles className="h-4 w-4 text-white" />
-                  <span>Submit Gym for Approval</span>
-                </>
+                <span>Register gym</span>
               )}
             </button>
           </div>

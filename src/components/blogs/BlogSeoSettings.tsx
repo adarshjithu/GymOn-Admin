@@ -4,7 +4,6 @@ import {
   Sparkles,
   Share2,
   Search,
-  HelpCircle,
   Upload,
 } from 'lucide-react';
 import type { BlogSEO } from '../../types';
@@ -108,12 +107,7 @@ export default function BlogSeoSettings({
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-teal-50/60 border border-teal-100 rounded-2xl">
         <div className="flex items-center space-x-2.5">
           <Globe className="h-5 w-5 text-[#00A389]" />
-          <div>
-            <h4 className="text-xs font-black text-slate-900 tracking-tight">Search Engine & Social Optimization</h4>
-            <p className="text-[11px] text-slate-500">
-              Customize how this article ranks on Google and renders when shared across WhatsApp, LinkedIn, and X.
-            </p>
-          </div>
+          <h4 className="text-xs font-black text-slate-900 tracking-tight">Search Engine & Social Optimization</h4>
         </div>
 
         <button
@@ -132,9 +126,8 @@ export default function BlogSeoSettings({
           {/* 1. Meta Title */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-bold text-slate-800 flex items-center space-x-1">
-                <span>SEO Meta Title</span>
-                <span className="text-slate-400 font-normal">(recommended 50–60 chars)</span>
+              <label className="text-xs font-bold text-slate-800">
+                SEO Meta Title
               </label>
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${titleBadgeColor}`}>
                 {titleLen} / 60
@@ -152,9 +145,8 @@ export default function BlogSeoSettings({
           {/* 2. Meta Description */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-bold text-slate-800 flex items-center space-x-1">
-                <span>SEO Meta Description</span>
-                <span className="text-slate-400 font-normal">(recommended 150–160 chars)</span>
+              <label className="text-xs font-bold text-slate-800">
+                SEO Meta Description
               </label>
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${descBadgeColor}`}>
                 {descLen} / 160
@@ -182,7 +174,7 @@ export default function BlogSeoSettings({
               />
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-800 block mb-1">Canonical URL (optional)</label>
+              <label className="text-xs font-bold text-slate-800 block mb-1">Canonical URL</label>
               <input
                 type="url"
                 value={canonicalUrl}
@@ -325,13 +317,6 @@ export default function BlogSeoSettings({
                 </div>
               </div>
             )}
-
-            <div className="text-[10px] text-slate-400 leading-normal flex items-start space-x-1 pt-1">
-              <HelpCircle className="h-3 w-3 shrink-0 mt-0.5 text-slate-400" />
-              <span>
-                Search engines automatically render the primary title tag, meta description, and open graph markup present in the HTML response.
-              </span>
-            </div>
           </div>
         </div>
       </div>

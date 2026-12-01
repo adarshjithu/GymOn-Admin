@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   Sliders,
   Clock,
@@ -55,11 +56,10 @@ export default function Settings({ initialTab = 'general' }: SettingsProps) {
     try {
       await adminApi.updateGeneralSettings(settings);
       adminApi.addActivityLog('Updated Settings', 'Updated platform configuration');
-      setFeedback('Platform settings updated successfully.');
+      toast.success('Platform settings updated successfully.');
       loadData();
-      setTimeout(() => setFeedback(null), 3000);
     } catch (err: any) {
-      alert(err?.message || 'Failed to save');
+      toast.error(err?.message || 'Failed to save');
     }
   };
 
@@ -211,7 +211,7 @@ export default function Settings({ initialTab = 'general' }: SettingsProps) {
                   type="file"
                   id="logo-file"
                   className="hidden"
-                  onChange={() => alert('Logo file selected.')}
+                  onChange={() => toast.success('Logo file selected.')}
                 />
                 <label
                   htmlFor="logo-file"

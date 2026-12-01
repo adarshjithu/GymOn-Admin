@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import {
   Search,
@@ -13,12 +14,33 @@ import {
   UserCheck,
   Mail,
   Loader2,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Copy,
+  KeyRound,
 } from 'lucide-react';
 import type { AdminUserItem } from '../types';
 import { adminApi } from '../api/adminApi';
+import { AdminUsersSkeleton } from '../components/skeletons';
+import ConfirmModal from '../components/common/ConfirmModal';
+
+function generateAdminPassword(): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '@#$&!';
+  const all = upper + lower + digits + symbols;
+  const pick = (chars: string) => chars[Math.floor(Math.random() * chars.length)];
+  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+  for (let i = 0; i < 6; i++) {
+    chars.push(pick(all));
+  }
+  return chars.sort(() => Math.random() - 0.5).join('');
+}
 
 export default function AdminUsers() {
-  const { isSuperAdmin } = useAuth();
+  const { isSuperAdmin, currentAdmin } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -30,14 +52,17 @@ export default function AdminUsers() {
   const [admins, setAdmins] = useState<AdminUserItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'ALL' | 'Super Admin' | 'Sub Admin'>('ALL');
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'Active' | 'Inactive'>('ALL');
 
   // Add Sub Admin Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState(() => generateAdminPassword());
+  const [showPassword, setShowPassword] = useState(true);
+  const [copiedPassword, setCopiedPassword] = useState(false);
+  const [isSavingAdmin, setIsSavingAdmin] = useState(false);
 
   // Edit Admin Modal State
   const [editingAdmin, setEditingAdmin] = useState<AdminUserItem | null>(null);
@@ -45,23 +70,20 @@ export default function AdminUsers() {
   const [editEmail, setEditEmail] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editStatus, setEditStatus] = useState<'Active' | 'Inactive'>('Active');
+  const [editPassword, setEditPassword] = useState('');
+  const [showEditPassword, setShowEditPassword] = useState(true);
+  const [deleteTargetAdmin, setDeleteTargetAdmin] = useState<AdminUserItem | null>(null);
+  const [isDeletingAdmin, setIsDeletingAdmin] = useState(false);
 
   const loadAdmins = async () => {
     try {
       setIsLoading(true);
       const res = await adminApi.getAdminUsers();
       const list = Array.isArray(res) ? res : (res as any)?.admins || (res as any)?.data || [];
-      if (!list || list.length === 0) {
-        // Auto-seed if empty
-        const seeded = await adminApi.seedAdminUsers();
-        setAdmins(seeded);
-      } else {
-        setAdmins(list);
-      }
+      setAdmins(list);
     } catch (err) {
       console.error(err);
-      const seeded = await adminApi.seedAdminUsers();
-      setAdmins(seeded);
+      setAdmins([]);
     } finally {
       setIsLoading(false);
     }
@@ -71,25 +93,52 @@ export default function AdminUsers() {
     loadAdmins();
   }, []);
 
+  const handleOpenAddModal = () => {
+    setName('');
+    setEmail('');
+    setPhone('');
+    setPassword(generateAdminPassword());
+    setShowPassword(true);
+    setCopiedPassword(false);
+    setIsAddModalOpen(true);
+  };
+
+  const handleCopyPassword = (val: string) => {
+    navigator.clipboard.writeText(val);
+    setCopiedPassword(true);
+    setTimeout(() => setCopiedPassword(false), 2000);
+  };
+
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!password.trim() || password.trim().length < 6) {
+      toast.error('Password must be at least 6 characters long');
+      return;
+    }
+
     try {
+      setIsSavingAdmin(true);
       const newAdmin = await adminApi.createAdminUser({
         name: name.trim(),
         email: email.trim(),
         phone: phone.trim() || '+91 98765 00000',
-        role: 'Sub Admin',
+        password: password.trim(),
+        role: 'sub_admin',
       });
       adminApi.addActivityLog('Created Sub Admin', `Created Sub Admin: ${newAdmin.name}`);
-      setFeedback(`Sub Admin "${newAdmin.name}" added successfully.`);
+      setAdmins((prev) => [newAdmin, ...prev.filter((a) => a.id !== newAdmin.id)]);
+      if (statusFilter === 'Inactive') setStatusFilter('ALL');
+      setSearchQuery('');
+      toast.success(`Sub Admin "${newAdmin.name}" added successfully.`);
       setName('');
       setEmail('');
       setPhone('');
+      setPassword(generateAdminPassword());
       setIsAddModalOpen(false);
-      loadAdmins();
-      setTimeout(() => setFeedback(null), 3500);
     } catch (err: any) {
-      alert(err?.message || 'Failed to add sub admin');
+      toast.error(err?.message || 'Failed to add sub admin');
+    } finally {
+      setIsSavingAdmin(false);
     }
   };
 
@@ -99,26 +148,38 @@ export default function AdminUsers() {
     setEditEmail(admin.email);
     setEditPhone(admin.phone || '+91 98765 43210');
     setEditStatus(admin.status);
+    setEditPassword('');
+    setShowEditPassword(true);
   };
 
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingAdmin) return;
+    if (editPassword.trim() && editPassword.trim().length < 6) {
+      toast.error('Password must be at least 6 characters long');
+      return;
+    }
     try {
-      await adminApi.updateAdminUser(editingAdmin.id, {
+      setIsSavingAdmin(true);
+      const updated = await adminApi.updateAdminUser(editingAdmin.id, {
         name: editName.trim(),
         email: editEmail.trim(),
         phone: editPhone.trim(),
         role: editingAdmin.role,
         status: editStatus,
+        ...(editPassword.trim() ? { password: editPassword.trim() } : {}),
       });
       adminApi.addActivityLog('Updated Admin', `Modified ${editingAdmin.role}: ${editName}`);
-      setFeedback(`Admin account "${editName}" updated successfully.`);
+      setAdmins((prev) =>
+        prev.map((a) => (a.id === editingAdmin.id ? { ...a, ...updated } : a))
+      );
+      toast.success(`Admin account "${editName}" updated successfully.`);
       setEditingAdmin(null);
-      loadAdmins();
-      setTimeout(() => setFeedback(null), 3500);
+      setEditPassword('');
     } catch (err: any) {
-      alert(err?.message || 'Failed to update admin');
+      toast.error(err?.message || 'Failed to update admin');
+    } finally {
+      setIsSavingAdmin(false);
     }
   };
 
@@ -127,42 +188,55 @@ export default function AdminUsers() {
     try {
       await adminApi.updateAdminStatus(admin.id, nextStatus);
       adminApi.addActivityLog('Updated Admin Status', `Changed ${admin.name} to ${nextStatus}`);
-      setFeedback(`Status for "${admin.name}" updated to ${nextStatus}.`);
-      loadAdmins();
-      setTimeout(() => setFeedback(null), 3500);
+      setAdmins((prev) =>
+        prev.map((a) => (a.id === admin.id ? { ...a, status: nextStatus } : a))
+      );
+      toast.success(`Status for "${admin.name}" updated to ${nextStatus}.`);
     } catch (err: any) {
-      alert(err?.message || 'Failed to update status');
+      toast.error(err?.message || 'Failed to update status');
     }
   };
 
-  const handleDelete = async (admin: AdminUserItem) => {
-    if (admin.role === 'Super Admin') {
-      alert('Cannot delete the primary Super Admin account.');
+  const handleDelete = (admin: AdminUserItem) => {
+    if (admin.role === 'super_admin') {
+      toast.error('Cannot delete the primary Super Admin account.');
       return;
     }
-    if (!window.confirm(`Are you sure you want to remove Sub Admin "${admin.name}"?`)) return;
+    setDeleteTargetAdmin(admin);
+  };
 
+  const handleConfirmDeleteAdmin = async () => {
+    if (!deleteTargetAdmin) return;
     try {
-      await adminApi.deleteAdminUser(admin.id);
-      adminApi.addActivityLog('Deleted Admin', `Removed ${admin.role} ${admin.name}`);
-      setFeedback(`Sub Admin "${admin.name}" removed.`);
-      loadAdmins();
-      setTimeout(() => setFeedback(null), 3500);
+      setIsDeletingAdmin(true);
+      await adminApi.deleteAdminUser(deleteTargetAdmin.id);
+      adminApi.addActivityLog('Deleted Admin', `Removed ${deleteTargetAdmin.role} ${deleteTargetAdmin.name}`);
+      setAdmins((prev) => prev.filter((a) => a.id !== deleteTargetAdmin.id));
+      toast.success(`Sub Admin "${deleteTargetAdmin.name}" removed.`);
+      setDeleteTargetAdmin(null);
     } catch (err: any) {
-      alert(err?.message || 'Failed to delete');
+      toast.error(err?.message || 'Failed to delete');
+    } finally {
+      setIsDeletingAdmin(false);
     }
   };
 
-  // Metrics: only 1 Super Admin and Sub Admins
-  const totalCount = admins.length;
-  const superAdminCount = admins.filter((a) => a.role === 'Super Admin').length;
-  const subAdminCount = admins.filter((a) => a.role === 'Sub Admin').length;
+  // Only manageable sub-admin accounts (super_admin is the logged-in owner and excluded from this management table)
+  const subAdmins = useMemo(() => {
+    return (admins || []).filter(
+      (a) => a.role !== 'super_admin' && a.email.toLowerCase() !== (currentAdmin?.email || '').toLowerCase()
+    );
+  }, [admins, currentAdmin]);
+
+  const totalCount = subAdmins.length;
+  const activeCount = subAdmins.filter((a) => a.status === 'Active').length;
+  const inactiveCount = subAdmins.filter((a) => a.status === 'Inactive').length;
 
   // Filtered List
   const filteredAdmins = useMemo(() => {
-    return (admins || []).filter((a) => {
-      // Role Filter
-      if (roleFilter !== 'ALL' && a.role !== roleFilter) {
+    return subAdmins.filter((a) => {
+      // Status Filter
+      if (statusFilter !== 'ALL' && a.status !== statusFilter) {
         return false;
       }
       // Search Query
@@ -171,15 +245,18 @@ export default function AdminUsers() {
         const matchName = a.name.toLowerCase().includes(q);
         const matchEmail = a.email.toLowerCase().includes(q);
         const matchPhone = a.phone ? a.phone.toLowerCase().includes(q) : false;
-        const matchRole = a.role.toLowerCase().includes(q);
-        return matchName || matchEmail || matchPhone || matchRole;
+        return matchName || matchEmail || matchPhone;
       }
       return true;
     });
-  }, [admins, roleFilter, searchQuery]);
+  }, [subAdmins, statusFilter, searchQuery]);
 
   if (!isSuperAdmin) {
     return null;
+  }
+
+  if (isLoading && admins.length === 0) {
+    return <AdminUsersSkeleton />;
   }
 
   return (
@@ -187,15 +264,12 @@ export default function AdminUsers() {
       {/* 1. TOP TITLE & ACTION BAR */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">Admin Users</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Super Admin can manage sub-admins, permissions, and internal platform access.
-          </p>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Admin Users</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setIsAddModalOpen(true)}
+            onClick={handleOpenAddModal}
             className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#00A389] hover:bg-[#008f77] shadow-xs flex items-center space-x-1.5 cursor-pointer transition-colors"
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
@@ -204,29 +278,13 @@ export default function AdminUsers() {
         </div>
       </div>
 
-      {/* FEEDBACK BANNER */}
-      {feedback && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold rounded-2xl flex items-center justify-between shadow-xs animate-in fade-in">
-          <div className="flex items-center space-x-2">
-            <Check className="h-4 w-4 text-emerald-600 shrink-0" />
-            <span>{feedback}</span>
-          </div>
-          <button
-            onClick={() => setFeedback(null)}
-            className="text-emerald-700 hover:text-emerald-900 font-bold ml-4 cursor-pointer"
-          >
-            ✕
-          </button>
-        </div>
-      )}
-
       {/* 2. STAT METRIC CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Card 1: Total Admins */}
+        {/* Card 1: Total Sub Admins */}
         <div
-          onClick={() => setRoleFilter('ALL')}
+          onClick={() => setStatusFilter('ALL')}
           className={`bg-white rounded-2xl p-5 border shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
-            roleFilter === 'ALL'
+            statusFilter === 'ALL'
               ? 'border-slate-800 ring-2 ring-slate-800/10'
               : 'border-slate-200/80 hover:border-slate-300'
           }`}
@@ -238,37 +296,16 @@ export default function AdminUsers() {
             <div className="text-3xl font-bold text-slate-900 leading-none">
               {isLoading ? '-' : totalCount}
             </div>
-            <p className="text-xs font-bold text-slate-900 mt-1">Total Admin Users</p>
+            <p className="text-xs font-bold text-slate-900 mt-1">Total Sub Admins</p>
             <p className="text-xs text-slate-400">All registered staff</p>
           </div>
         </div>
 
-        {/* Card 2: Super Admin */}
+        {/* Card 2: Active Sub Admins */}
         <div
-          onClick={() => setRoleFilter('Super Admin')}
+          onClick={() => setStatusFilter('Active')}
           className={`bg-white rounded-2xl p-5 border shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
-            roleFilter === 'Super Admin'
-              ? 'border-slate-800 ring-2 ring-slate-800/10'
-              : 'border-slate-200/80 hover:border-slate-300'
-          }`}
-        >
-          <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
-            <ShieldAlert className="w-5 h-5 stroke-[1.75]" />
-          </div>
-          <div>
-            <div className="text-3xl font-bold text-slate-900 leading-none">
-              {isLoading ? '-' : superAdminCount}
-            </div>
-            <p className="text-xs font-bold text-slate-900 mt-1">Super Admin</p>
-            <p className="text-xs text-slate-400">Platform owner (Only 1)</p>
-          </div>
-        </div>
-
-        {/* Card 3: Sub Admin */}
-        <div
-          onClick={() => setRoleFilter('Sub Admin')}
-          className={`bg-white rounded-2xl p-5 border shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
-            roleFilter === 'Sub Admin'
+            statusFilter === 'Active'
               ? 'border-slate-800 ring-2 ring-slate-800/10'
               : 'border-slate-200/80 hover:border-slate-300'
           }`}
@@ -278,30 +315,51 @@ export default function AdminUsers() {
           </div>
           <div>
             <div className="text-3xl font-bold text-slate-900 leading-none">
-              {isLoading ? '-' : subAdminCount}
+              {isLoading ? '-' : activeCount}
             </div>
-            <p className="text-xs font-bold text-slate-900 mt-1">Sub Admins</p>
-            <p className="text-xs text-slate-400">Operations & reviews</p>
+            <p className="text-xs font-bold text-slate-900 mt-1">Active Sub Admins</p>
+            <p className="text-xs text-slate-400">Full operations access</p>
+          </div>
+        </div>
+
+        {/* Card 3: Inactive Sub Admins */}
+        <div
+          onClick={() => setStatusFilter('Inactive')}
+          className={`bg-white rounded-2xl p-5 border shadow-xs flex items-center space-x-4 cursor-pointer transition-all ${
+            statusFilter === 'Inactive'
+              ? 'border-slate-800 ring-2 ring-slate-800/10'
+              : 'border-slate-200/80 hover:border-slate-300'
+          }`}
+        >
+          <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
+            <ShieldAlert className="w-5 h-5 stroke-[1.75]" />
+          </div>
+          <div>
+            <div className="text-3xl font-bold text-slate-900 leading-none">
+              {isLoading ? '-' : inactiveCount}
+            </div>
+            <p className="text-xs font-bold text-slate-900 mt-1">Inactive Sub Admins</p>
+            <p className="text-xs text-slate-400">Suspended / deactivated</p>
           </div>
         </div>
       </div>
 
-      {/* 3. SEARCH & ROLE TABS ROW */}
+      {/* 3. SEARCH & STATUS TABS ROW */}
       <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        {/* Role Tabs */}
+        {/* Status Tabs */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
-            onClick={() => setRoleFilter('ALL')}
+            onClick={() => setStatusFilter('ALL')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
-              roleFilter === 'ALL'
+              statusFilter === 'ALL'
                 ? 'bg-[#0F172A] text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
-            <span>All roles</span>
+            <span>All</span>
             <span
               className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-                roleFilter === 'ALL'
+                statusFilter === 'ALL'
                   ? 'bg-slate-800 text-slate-200'
                   : 'bg-slate-100 text-slate-600'
               }`}
@@ -310,41 +368,41 @@ export default function AdminUsers() {
             </span>
           </button>
           <button
-            onClick={() => setRoleFilter('Super Admin')}
+            onClick={() => setStatusFilter('Active')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
-              roleFilter === 'Super Admin'
+              statusFilter === 'Active'
                 ? 'bg-[#0F172A] text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
-            <span>Super Admin</span>
+            <span>Active</span>
             <span
               className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-                roleFilter === 'Super Admin'
+                statusFilter === 'Active'
                   ? 'bg-slate-800 text-slate-200'
                   : 'bg-slate-100 text-slate-600'
               }`}
             >
-              {superAdminCount}
+              {activeCount}
             </span>
           </button>
           <button
-            onClick={() => setRoleFilter('Sub Admin')}
+            onClick={() => setStatusFilter('Inactive')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
-              roleFilter === 'Sub Admin'
+              statusFilter === 'Inactive'
                 ? 'bg-[#0F172A] text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
-            <span>Sub Admins</span>
+            <span>Inactive</span>
             <span
               className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-                roleFilter === 'Sub Admin'
+                statusFilter === 'Inactive'
                   ? 'bg-slate-800 text-slate-200'
                   : 'bg-slate-100 text-slate-600'
               }`}
             >
-              {subAdminCount}
+              {inactiveCount}
             </span>
           </button>
         </div>
@@ -374,15 +432,15 @@ export default function AdminUsers() {
             <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
               <UserCheck className="h-6 w-6" />
             </div>
-            <h3 className="text-base font-bold text-slate-800">No Administrators Found</h3>
+            <h3 className="text-base font-bold text-slate-800">No Sub Admins Found</h3>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              No admin accounts matched your search query or role filter.
+              No sub-admin accounts matched your search query or status filter.
             </p>
-            {(searchQuery || roleFilter !== 'ALL') && (
+            {(searchQuery || statusFilter !== 'ALL') && (
               <button
                 onClick={() => {
                   setSearchQuery('');
-                  setRoleFilter('ALL');
+                  setStatusFilter('ALL');
                 }}
                 className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 cursor-pointer"
               >
@@ -397,27 +455,18 @@ export default function AdminUsers() {
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   <th className="py-3.5 px-6">Admin Name</th>
                   <th className="py-3.5 px-4">Email</th>
-                  <th className="py-3.5 px-4">Role</th>
                   <th className="py-3.5 px-4">Status</th>
                   <th className="py-3.5 px-6 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
                 {filteredAdmins.map((admin) => {
-                  const isSuper = admin.role === 'Super Admin';
-
                   return (
                     <tr key={admin.id} className="hover:bg-slate-50/70 transition-colors">
                       {/* Name & Avatar */}
                       <td className="py-4 px-6 font-bold text-slate-800">
                         <div className="flex items-center space-x-3">
-                          <div
-                            className={`h-9 w-9 rounded-xl font-bold text-xs flex items-center justify-center shrink-0 border ${
-                              isSuper
-                                ? 'bg-[#0F172A] text-white border-[#0F172A]'
-                                : 'bg-slate-100 text-slate-700 border-slate-200/80'
-                            }`}
-                          >
+                          <div className="h-9 w-9 rounded-xl font-bold text-xs flex items-center justify-center shrink-0 border bg-slate-100 text-slate-700 border-slate-200/80">
                             {admin.name
                               .split(' ')
                               .map((n) => n[0])
@@ -450,21 +499,6 @@ export default function AdminUsers() {
                         </div>
                       </td>
 
-                      {/* Role Badge */}
-                      <td className="py-4 px-4 whitespace-nowrap">
-                        {isSuper ? (
-                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#0F172A] text-white border border-[#0F172A]">
-                            <ShieldAlert className="h-3 w-3 text-slate-300" />
-                            <span>Super Admin</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-teal-50 text-[#00A389] border border-teal-200">
-                            <ShieldCheck className="h-3 w-3" />
-                            <span>Sub Admin</span>
-                          </span>
-                        )}
-                      </td>
-
                       {/* Status Toggle Badge */}
                       <td className="py-4 px-4 whitespace-nowrap">
                         <button
@@ -491,19 +525,14 @@ export default function AdminUsers() {
                           <button
                             onClick={() => handleOpenEdit(admin)}
                             className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
-                            title="Edit Admin"
+                            title="Edit Sub Admin"
                           >
                             <Edit2 className="h-3.5 w-3.5" />
                           </button>
                           <button
                             onClick={() => handleDelete(admin)}
-                            disabled={isSuper}
-                            className={`p-1.5 rounded-xl transition-colors ${
-                              isSuper
-                                ? 'text-slate-200 cursor-not-allowed'
-                                : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer'
-                            }`}
-                            title={isSuper ? 'Cannot delete Super Admin' : 'Delete Admin'}
+                            className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                            title="Delete Sub Admin"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -519,7 +548,7 @@ export default function AdminUsers() {
 
         <div className="px-6 py-3 bg-slate-50/70 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500 font-medium">
           <span>
-            Showing {filteredAdmins.length} of {admins.length} administrator accounts
+            Showing {filteredAdmins.length} of {subAdmins.length} sub-admin accounts
           </span>
           <span>GYMON Security & RBAC</span>
         </div>
@@ -530,10 +559,7 @@ export default function AdminUsers() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-sm font-black text-slate-900">Add New Sub Admin</h3>
-                <p className="text-[11px] text-slate-400">The Super Admin can register new internal Sub-Admin accounts.</p>
-              </div>
+              <h3 className="text-sm font-black text-slate-900">Add New Sub Admin</h3>
               <button
                 onClick={() => setIsAddModalOpen(false)}
                 className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
@@ -579,17 +605,55 @@ export default function AdminUsers() {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Role Assigned</label>
-                <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 flex items-center justify-between">
-                  <span className="flex items-center space-x-1.5 text-teal-800 font-bold">
-                    <ShieldCheck className="h-4 w-4 text-[#00A389]" />
-                    <span>Sub Admin</span>
-                  </span>
-                  <span className="text-[10px] font-bold text-slate-500 bg-slate-200/70 px-2 py-0.5 rounded-md">Fixed</span>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Password
+                </label>
+                <div className="relative flex items-center">
+                  <KeyRound className="h-3.5 w-3.5 text-slate-400 absolute left-3.5 pointer-events-none" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter password (min. 6 chars)"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-24 py-2 text-xs font-mono text-slate-800 focus:outline-none focus:border-[#00A389] focus:bg-white transition-all"
+                  />
+                  <div className="absolute right-1.5 flex items-center space-x-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setPassword(generateAdminPassword())}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-[#00A389] hover:bg-teal-50 transition-colors cursor-pointer"
+                      title="Generate new password"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyPassword(password)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-[#00A389] hover:bg-teal-50 transition-colors cursor-pointer"
+                      title="Copy password"
+                    >
+                      {copiedPassword ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                      title={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  There is only 1 Super Admin account. All new administrators are created as Sub Admins.
-                </p>
               </div>
 
               <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100">
@@ -602,9 +666,11 @@ export default function AdminUsers() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#00A389] hover:bg-[#008f77] shadow-xs cursor-pointer"
+                  disabled={isSavingAdmin}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#00A389] hover:bg-[#008f77] disabled:opacity-60 shadow-xs cursor-pointer flex items-center space-x-1.5"
                 >
-                  Save Sub Admin
+                  {isSavingAdmin && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>Save Sub Admin</span>
                 </button>
               </div>
             </form>
@@ -662,34 +728,54 @@ export default function AdminUsers() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Role</label>
-                  <div className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 flex items-center space-x-1.5 h-[38px]">
-                    {editingAdmin.role === 'Super Admin' ? (
-                      <>
-                        <ShieldAlert className="h-4 w-4 text-slate-700" />
-                        <span className="text-slate-800 font-bold">Super Admin</span>
-                      </>
-                    ) : (
-                      <>
-                        <ShieldCheck className="h-4 w-4 text-[#00A389]" />
-                        <span className="text-teal-800 font-bold">Sub Admin</span>
-                      </>
-                    )}
-                  </div>
-                </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Status</label>
+                <select
+                  value={editStatus}
+                  onChange={(e) => setEditStatus(e.target.value as any)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#00A389] cursor-pointer h-[38px]"
+                >
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                </select>
+              </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Status</label>
-                  <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as any)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#00A389] cursor-pointer h-[38px]"
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
-                  </select>
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  New Password
+                </label>
+                <div className="relative flex items-center">
+                  <KeyRound className="h-3.5 w-3.5 text-slate-400 absolute left-3.5 pointer-events-none" />
+                  <input
+                    type={showEditPassword ? 'text' : 'password'}
+                    minLength={6}
+                    value={editPassword}
+                    onChange={(e) => setEditPassword(e.target.value)}
+                    placeholder="Leave blank to keep existing password"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-16 py-2 text-xs font-mono text-slate-800 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:border-[#00A389] focus:bg-white transition-all"
+                  />
+                  <div className="absolute right-1.5 flex items-center space-x-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setEditPassword(generateAdminPassword())}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-[#00A389] hover:bg-teal-50 transition-colors cursor-pointer"
+                      title="Generate new password"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowEditPassword((prev) => !prev)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                      title={showEditPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showEditPassword ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -703,15 +789,31 @@ export default function AdminUsers() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#00A389] hover:bg-[#008f77] shadow-xs cursor-pointer"
+                  disabled={isSavingAdmin}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#00A389] hover:bg-[#008f77] disabled:opacity-60 shadow-xs cursor-pointer flex items-center space-x-1.5"
                 >
-                  Update Administrator
+                  {isSavingAdmin && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>Update Administrator</span>
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* CONFIRM DELETE MODAL */}
+      <ConfirmModal
+        isOpen={Boolean(deleteTargetAdmin)}
+        onClose={() => setDeleteTargetAdmin(null)}
+        onConfirm={handleConfirmDeleteAdmin}
+        title="Remove Sub Admin"
+        itemName={deleteTargetAdmin?.name}
+        itemType="Sub Admin"
+        description={`Are you sure you want to remove Sub Admin "${deleteTargetAdmin?.name}"? They will lose access to the admin portal immediately.`}
+        confirmText="Remove"
+        variant="danger"
+        isLoading={isDeletingAdmin}
+      />
     </div>
   );
 }

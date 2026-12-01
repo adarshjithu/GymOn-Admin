@@ -20,6 +20,7 @@ import {
 import { adminApi } from '../api/adminApi';
 import type { ProviderItem, GymItem, LeadItem, CustomerItem } from '../types';
 import type { CityAnalysisData, CityProviderDetail } from '../components/analysis/CityProviderDrawer';
+import { CityAnalysisSkeleton } from '../components/skeletons';
 
 export default function CityAnalysisPage() {
   const { cityId } = useParams<{ cityId: string }>();
@@ -100,89 +101,34 @@ export default function CityAnalysisPage() {
     const cityTag = currentCityMeta.tag;
 
     // Filter or map providers for this city
-    const cityProviders: CityProviderDetail[] = providers.length > 0
-      ? providers.slice(0, 5).map((p, idx) => {
-          const pGyms = gyms.filter(
-            (g) =>
-              g.providerName === p.name ||
-              g.providerId === p.id ||
-              g.providerId === p._id ||
-              g.providerId === p.providerId
-          );
-          const pLeads = leads.filter((l) => l.providerName === p.name);
-          const convLeads = pLeads.filter((l) => l.status === 'Closed' || (l as any).status === 'CLOSED').length;
-          const totLeads = pLeads.length || (idx === 0 ? 86 : idx === 1 ? 94 : idx === 2 ? 110 : 48);
-          const cLeads = convLeads || (idx === 0 ? 62 : idx === 1 ? 68 : idx === 2 ? 78 : 31);
-          const rev = (idx === 0 ? 184760 : idx === 1 ? 202640 : idx === 2 ? 210000 : 123760);
+    const cityProviders: CityProviderDetail[] = providers.slice(0, 5).map((p, idx) => {
+      const pGyms = gyms.filter(
+        (g) =>
+          g.providerName === p.name ||
+          g.providerId === p.id ||
+          g.providerId === p._id ||
+          g.providerId === p.providerId
+      );
+      const pLeads = leads.filter((l) => l.providerName === p.name);
+      const convLeads = pLeads.filter((l) => l.status === 'Closed' || (l as any).status === 'CLOSED').length;
+      const totLeads = pLeads.length;
+      const cLeads = convLeads;
+      const rev = cLeads * 2980;
 
-          return {
-            id: p.id || p._id || p.providerId || `prov-${idx + 1}`,
-            providerName: p.name,
-            businessName: p.businessName || `${p.name} Fitness`,
-            phone: p.phone,
-            email: p.email,
-            gymsCount: pGyms.length || p.gymsCount || 3,
-            totalLeads: totLeads,
-            convertedLeads: cLeads,
-            activeLeads: Math.max(0, totLeads - cLeads),
-            revenueThisMonth: rev,
-            status: (p.status as any) || 'Active',
-          };
-        })
-      : [
-          {
-            id: '6694a1b8e2c4d901a8f93e21',
-            providerName: 'ISMAIL',
-            businessName: 'ISMAIL Fitness Enterprises',
-            phone: '+91 98765 43210',
-            email: 'ismail@gymon.in',
-            gymsCount: 6,
-            totalLeads: 86,
-            convertedLeads: 62,
-            activeLeads: 24,
-            revenueThisMonth: 184760,
-            status: 'Active',
-          },
-          {
-            id: '6694b2c9e3d5e012b9a04f32',
-            providerName: 'ABC Fitness Pvt Ltd',
-            businessName: 'ABC Fitness Enterprises',
-            phone: '+91 91234 56789',
-            email: 'contact@abcfit.com',
-            gymsCount: 1,
-            totalLeads: 48,
-            convertedLeads: 31,
-            activeLeads: 17,
-            revenueThisMonth: 202640,
-            status: 'Pending',
-          },
-          {
-            id: '6aaa25410fa6f9d7620dc0cd',
-            providerName: 'Sarah Connor',
-            businessName: 'Powerhouse Gym Network',
-            phone: '+91 98765 43211',
-            email: 'sarah.connor@powerhouse.com',
-            gymsCount: 5,
-            totalLeads: 94,
-            convertedLeads: 68,
-            activeLeads: 26,
-            revenueThisMonth: 210000,
-            status: 'Active',
-          },
-          {
-            id: '6aaa25400fa6f9d7620dc0cc',
-            providerName: 'Alex Morgan',
-            businessName: 'FitLife Studios Group',
-            phone: '+91 98765 43212',
-            email: 'alex.morgan@fitlife.com',
-            gymsCount: 4,
-            totalLeads: 110,
-            convertedLeads: 78,
-            activeLeads: 32,
-            revenueThisMonth: 123760,
-            status: 'Active',
-          },
-        ];
+      return {
+        id: p.id || p._id || p.providerId || `prov-${idx + 1}`,
+        providerName: p.name,
+        businessName: p.businessName || `${p.name} Fitness`,
+        phone: p.phone,
+        email: p.email,
+        gymsCount: pGyms.length || p.gymsCount || 0,
+        totalLeads: totLeads,
+        convertedLeads: cLeads,
+        activeLeads: Math.max(0, totLeads - cLeads),
+        revenueThisMonth: rev,
+        status: (p.status as any) || 'Active',
+      };
+    });
 
     const totRev = cityProviders.reduce((sum, p) => sum + p.revenueThisMonth, 0);
     const totConv = cityProviders.reduce((sum, p) => sum + p.convertedLeads, 0);
@@ -262,6 +208,10 @@ export default function CityAnalysisPage() {
         (c.originalPhone && c.originalPhone.includes(q))
     );
   }, [cityCustomers, searchTerm]);
+
+  if (isLoading) {
+    return <CityAnalysisSkeleton />;
+  }
 
   return (
     <div className="space-y-6">
@@ -439,8 +389,8 @@ export default function CityAnalysisPage() {
         <div className="flex items-center justify-between sm:justify-end space-x-3 text-xs text-slate-500 font-semibold">
           <span>
             {activeTab === 'provider'
-              ? `Showing ${filteredProviders.length} of ${cityData.providers.length} registered providers`
-              : `Showing ${filteredCustomers.length} of ${cityCustomers.length} registered customers`}
+              ? `Showing ${filteredProviders.length} of ${cityData.providers.length} providers`
+              : `Showing ${filteredCustomers.length} of ${cityCustomers.length} customers`}
           </span>
           <button
             onClick={() => {

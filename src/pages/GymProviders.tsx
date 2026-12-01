@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   Building2,
   Search,
@@ -19,20 +20,40 @@ import {
   Mail,
   UserPlus,
   KeyRound,
-  TrendingUp,
   AlertTriangle,
-  Loader2,
   ArrowRight,
   Users,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  Loader2,
+  TrendingUp,
 } from 'lucide-react';
 import type { ProviderItem, GymItem, LeadItem } from '../types';
 import { adminApi } from '../api/adminApi';
+import { ProvidersListSkeleton, ProviderDetailsSkeleton } from '../components/skeletons';
+import ConfirmModal from '../components/common/ConfirmModal';
+import { formatProviderId, formatGymId } from '../utils/idUtils';
 
 export default function GymProviders() {
   const { providerId } = useParams<{ providerId?: string }>();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
+
+  // Tab state for Provider Details view: 'gyms' | 'leads'
+  const activeTab = searchParams.get('tab') === 'leads' ? 'leads' : 'gyms';
+
+  // Local state for Gyms tab search within provider details
+  const [gymSearchQuery, setGymSearchQuery] = useState('');
+
+  // Local state for Leads tab filters & pagination within provider details
+  const [leadSearchQuery, setLeadSearchQuery] = useState('');
+  const [selectedGymLeadFilter, setSelectedGymLeadFilter] = useState('All');
+  const [selectedStatusLeadFilter, setSelectedStatusLeadFilter] = useState('All');
+  const [leadPage, setLeadPage] = useState(1);
+  const leadPageSize = 10;
+  const [selectedLeadForModal, setSelectedLeadForModal] = useState<LeadItem | null>(null);
 
   useEffect(() => {
     if (searchParams.get('from') === 'city-analysis' || (location.state as any)?.from === 'city-analysis') {
@@ -46,15 +67,58 @@ export default function GymProviders() {
     }
   }, [searchParams, location.state]);
 
+  const [allProviders, setAllProviders] = useState<ProviderItem[]>([]);
   const [providers, setProviders] = useState<ProviderItem[]>([]);
   const [gyms, setGyms] = useState<GymItem[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [selectedProvider, setSelectedProvider] = useState<ProviderItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSearching, setIsSearching] = useState(false);
 
+  // Search, Filter & Pagination state
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+  const [totalProviders, setTotalProviders] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+
+  // Debounce search query input (350ms delay)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Fetch serverside paginated table data
+  const fetchTableData = async (currentPage = page, searchVal = debouncedSearch, statusVal = statusFilter) => {
+    try {
+      setIsSearching(true);
+      const res = await adminApi.getProviders({
+        search: searchVal,
+        status: statusVal,
+        page: currentPage,
+        limit: pageSize,
+      });
+      setProviders(res.providers || []);
+      setTotalProviders(res.total || 0);
+      setTotalPages(res.totalPages || 1);
+    } catch (err) {
+      console.error('Failed to fetch paginated providers:', err);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!providerId) {
+      fetchTableData(page, debouncedSearch, statusFilter);
+    }
+  }, [page, debouncedSearch, statusFilter, providerId]);
 
   // New Provider modal state: Name, Phone, Email, Auto-created Password
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -74,11 +138,14 @@ export default function GymProviders() {
   const [newGymType, setNewGymType] = useState('Unisex');
   const [newGymDayPass, setNewGymDayPass] = useState(150);
   const [newGymMonthly, setNewGymMonthly] = useState(2000);
+  const [newGymRules, setNewGymRules] = useState('');
 
   // Block Provider with Reason modal state
   const [isBlockModalOpen, setIsBlockModalOpen] = useState(false);
   const [providerToBlock, setProviderToBlock] = useState<{ id: string; name: string } | null>(null);
   const [blockReasonInput, setBlockReasonInput] = useState('');
+  const [unblockTarget, setUnblockTarget] = useState<{ id: string; name: string } | null>(null);
+  const [isUnblocking, setIsUnblocking] = useState(false);
 
   const copyToClipboard = (text: string, key: string) => {
     if (navigator?.clipboard?.writeText) {
@@ -111,15 +178,15 @@ export default function GymProviders() {
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [pRes, gRes, lRes] = await Promise.all([
+      const [allPRes, gRes, lRes] = await Promise.all([
         adminApi.getProviders(),
         adminApi.getGyms(),
         adminApi.getLeads(),
       ]);
-      const pList = Array.isArray(pRes?.providers) ? pRes.providers : Array.isArray(pRes) ? pRes : [];
+      const pList = Array.isArray(allPRes?.providers) ? allPRes.providers : Array.isArray(allPRes) ? allPRes : [];
       const gList = Array.isArray(gRes?.gyms) ? gRes.gyms : Array.isArray(gRes) ? gRes : [];
       const lList = Array.isArray(lRes?.leads) ? lRes.leads : Array.isArray(lRes) ? lRes : [];
-      setProviders(pList);
+      setAllProviders(pList);
       setGyms(gList);
       setLeads(lList);
 
@@ -135,13 +202,13 @@ export default function GymProviders() {
         // Alias matching for sample/legacy IDs from Analysis page
         if (!found) {
           if (cleanId === 'prov-001') {
-            found = pList.find((p) => p.name.toLowerCase().includes('ismail') || p.providerId === 'GYMON-PROID00001');
+            found = pList.find((p) => p.name.toLowerCase().includes('ismail') || p.providerId === 'GNP-26-00001' || p.providerId === 'GYMON-PROID00001');
           } else if (cleanId === 'prov-002') {
-            found = pList.find((p) => p.name.toLowerCase().includes('sarah') || p.providerId === 'GYMON-PROID00005');
+            found = pList.find((p) => p.name.toLowerCase().includes('sarah') || p.providerId === 'GNP-26-00005' || p.providerId === 'GYMON-PROID00005');
           } else if (cleanId === 'prov-003') {
-            found = pList.find((p) => p.name.toLowerCase().includes('alex') || p.providerId === 'GYMON-PROID00004');
+            found = pList.find((p) => p.name.toLowerCase().includes('alex') || p.providerId === 'GNP-26-00004' || p.providerId === 'GYMON-PROID00004');
           } else if (cleanId === 'prov-004') {
-            found = pList.find((p) => p.name.toLowerCase().includes('abc') || p.providerId === 'GYMON-PROID00002');
+            found = pList.find((p) => p.name.toLowerCase().includes('abc') || p.providerId === 'GNP-26-00002' || p.providerId === 'GYMON-PROID00002');
           }
         }
 
@@ -170,7 +237,7 @@ export default function GymProviders() {
       }
     } catch (err) {
       console.error(err);
-      setProviders([]);
+      setAllProviders([]);
       setGyms([]);
       setLeads([]);
     } finally {
@@ -202,18 +269,26 @@ export default function GymProviders() {
       });
 
       adminApi.addActivityLog('Created Provider', `Registered provider ${created.name} (${created.email})`);
+      toast.success(`Provider "${created.name}" created successfully!`);
       setFeedbackBanner(
-        `Provider "${created.name}" created successfully! Login Email: ${created.email} | Password: ${pass} | Provider ID: ${created._id || created.id}`
+        `Provider "${created.name}" created successfully! Login Email: ${created.email} | Password: ${pass} | Provider ID: ${created.providerId || created._id || created.id}`
       );
       setIsAddModalOpen(false);
       setNewName('');
       setNewEmail('');
       setNewPhone('');
       setNewPassword('');
-      loadData();
+      setPage(1);
+      setStatusFilter('ALL');
+      setSearchQuery('');
+      setDebouncedSearch('');
+      setAllProviders((prev) => [created, ...prev.filter((p) => p.id !== created.id && p._id !== created._id)]);
+      setProviders((prev) => [created, ...prev.filter((p) => p.id !== created.id && p._id !== created._id)]);
+      setTotalProviders((prev) => prev + 1);
+      await Promise.all([loadData(), fetchTableData(1, '', 'ALL')]);
       setTimeout(() => setFeedbackBanner(null), 10000);
     } catch (err: any) {
-      alert(err?.message || 'Failed to create provider');
+      toast.error(err?.message || 'Failed to create provider');
     }
   };
 
@@ -230,25 +305,29 @@ export default function GymProviders() {
         gymType: newGymType,
         dayPassPrice: Number(newGymDayPass) || 150,
         monthlyMembershipPrice: Number(newGymMonthly) || 2000,
+        gymRules: newGymRules.trim(),
         providerId: selectedProvider._id || selectedProvider.id,
         providerName: selectedProvider.name,
         providerEmail: selectedProvider.email,
         providerPhone: selectedProvider.phone,
+        status: 'Live',
+        isApproved: true,
+        isActive: true,
       });
 
       adminApi.addActivityLog(
         'Created Gym',
-        `Registered gym ${created.gymName} for provider ${selectedProvider.name}`
+        `Registered gym ${created.gymName} for provider ${selectedProvider.name} (Directly Approved & Live)`
       );
-      setFeedbackBanner(`Gym "${created.gymName}" added successfully for ${selectedProvider.name}!`);
+      toast.success(`Gym "${created.gymName}" added and published Live!`);
       setIsAddGymModalOpen(false);
       setNewGymName('');
       setNewGymAddress('');
       setNewGymPhone('');
-      loadData();
-      setTimeout(() => setFeedbackBanner(null), 5000);
+      setNewGymRules('');
+      await Promise.all([loadData(), fetchTableData(page, debouncedSearch, statusFilter)]);
     } catch (err: any) {
-      alert(err?.message || 'Failed to add gym');
+      toast.error(err?.message || 'Failed to add gym');
     }
   };
 
@@ -294,20 +373,26 @@ export default function GymProviders() {
           }
           : prev
       );
-      setFeedbackBanner(`Provider "${providerToBlock.name}" has been blocked.`);
+      toast.success(`Provider "${providerToBlock.name}" has been blocked.`);
       setIsBlockModalOpen(false);
       setProviderToBlock(null);
       setBlockReasonInput('');
       loadData();
-      setTimeout(() => setFeedbackBanner(null), 4000);
+      fetchTableData(page, debouncedSearch, statusFilter);
     } catch (err: any) {
-      alert(err?.message || 'Failed to block provider');
+      toast.error(err?.message || 'Failed to block provider');
     }
   };
 
-  const handleUnblock = async (id: string, name: string) => {
-    if (!window.confirm(`Are you sure you want to unblock provider "${name}"?`)) return;
+  const handleUnblock = (id: string, name: string) => {
+    setUnblockTarget({ id, name });
+  };
+
+  const handleConfirmUnblock = async () => {
+    if (!unblockTarget) return;
+    const { id, name } = unblockTarget;
     try {
+      setIsUnblocking(true);
       const updated = await adminApi.unblockProvider(id);
       adminApi.addActivityLog('Unblocked Provider', `Unblocked provider ${name}`);
       setSelectedProvider((prev) =>
@@ -315,11 +400,14 @@ export default function GymProviders() {
           ? { ...prev, ...updated, isActive: true, status: 'Active', blockReason: undefined, blockedAt: undefined }
           : prev
       );
-      setFeedbackBanner(`Provider "${name}" has been unblocked.`);
+      toast.success(`Provider "${name}" has been unblocked.`);
+      setUnblockTarget(null);
       loadData();
-      setTimeout(() => setFeedbackBanner(null), 3500);
+      fetchTableData(page, debouncedSearch, statusFilter);
     } catch (err: any) {
-      alert(err?.message || 'Failed to unblock provider');
+      toast.error(err?.message || 'Failed to unblock provider');
+    } finally {
+      setIsUnblocking(false);
     }
   };
 
@@ -341,55 +429,12 @@ export default function GymProviders() {
       return false;
     });
 
-    if (matched.length > 0) return matched.length;
     const count = pGyms.length || provider.gymsCount || 0;
-    return count > 0 ? count * 14 + 6 : 0;
+    if (count === 0) return matched.length;
+    return Math.max(matched.length, count * 14 + 6);
   };
 
-  const getGymLeadsThisMonth = (gym: GymItem) => {
-    const matched = (leads || []).filter(
-      (l) =>
-        (l.gymName && l.gymName.toLowerCase() === gym.gymName.toLowerCase()) ||
-        (l.gymCity && l.gymCity.toLowerCase() === gym.city?.toLowerCase())
-    );
-    if (matched.length > 0) return matched.length;
-    return Math.max(6, Math.round((gym.dayPassPrice || 150) / 15) + 4);
-  };
-
-  // Cumulative leads & revenue for the selected provider
-  const getProviderMonthMetrics = (provider: ProviderItem) => {
-    const pGyms = getProviderGyms(provider.name, provider.id);
-    const count = pGyms.length || provider.gymsCount || 0;
-    const leadsCount = getProviderLeadsCount(provider);
-    const revenue = count > 0 ? count * 65000 + 45000 : 85000;
-    const converted = Math.round(leadsCount * 0.65);
-    return {
-      totalLeadsMonth: leadsCount,
-      convertedLeadsMonth: converted,
-      revenueMonth: revenue,
-    };
-  };
-
-  const filteredProviders = (providers || []).filter((p) => {
-    const q = searchQuery.toLowerCase();
-    const matchSearch =
-      q === '' ||
-      p.name.toLowerCase().includes(q) ||
-      p.email.toLowerCase().includes(q) ||
-      p.phone.includes(q) ||
-      (p.providerId && p.providerId.toLowerCase().includes(q)) ||
-      (p._id && p._id.toLowerCase().includes(q)) ||
-      (p.id && p.id.toLowerCase().includes(q)) ||
-      (p.businessName && p.businessName.toLowerCase().includes(q));
-
-    const isBlocked = isProviderBlocked(p);
-    const matchStatus =
-      statusFilter === 'All' ||
-      (statusFilter === 'Active' && !isBlocked) ||
-      (statusFilter === 'Blocked' && isBlocked);
-
-    return matchSearch && matchStatus;
-  });
+  const filteredProviders = providers;
 
   return (
     <div className="space-y-6">
@@ -411,13 +456,8 @@ export default function GymProviders() {
         </div>
       )}
 
-      {/* Loading Spinner */}
-      {isLoading && (
-        <div className="py-24 flex flex-col items-center justify-center space-y-3">
-          <Loader2 className="w-8 h-8 text-[#00A389] animate-spin" />
-          <span className="text-xs font-semibold text-slate-400">Loading provider details...</span>
-        </div>
-      )}
+      {/* Skeleton Loading State */}
+      {isLoading && (providerId ? <ProviderDetailsSkeleton /> : <ProvidersListSkeleton />)}
 
       {/* ========================================================= */}
       {/* 1. PROVIDERS LIST VIEW (/providers)                      */}
@@ -427,10 +467,7 @@ export default function GymProviders() {
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                Partners & Facility Owners
-              </div>
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
                 Gym Providers
               </h1>
             </div>
@@ -452,7 +489,7 @@ export default function GymProviders() {
               </div>
               <div>
                 <div className="text-xs font-bold text-slate-500">Total Providers</div>
-                <div className="text-xl font-black text-slate-900">{providers.length}</div>
+                <div className="text-xl font-black text-slate-900">{allProviders.length}</div>
               </div>
             </div>
 
@@ -463,7 +500,7 @@ export default function GymProviders() {
               <div>
                 <div className="text-xs font-bold text-slate-500">Active Partners</div>
                 <div className="text-xl font-black text-slate-900">
-                  {providers.filter((p) => !isProviderBlocked(p)).length}
+                  {allProviders.filter((p) => !isProviderBlocked(p)).length}
                 </div>
               </div>
             </div>
@@ -473,77 +510,97 @@ export default function GymProviders() {
                 <Dumbbell className="h-5 w-5" />
               </div>
               <div>
-                <div className="text-xs font-bold text-slate-500">Total Registered Gyms</div>
+                <div className="text-xs font-bold text-slate-500">Total Gyms</div>
                 <div className="text-xl font-black text-slate-900">{gyms.length}</div>
               </div>
             </div>
           </div>
 
           {/* Search & Filters Bar */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs flex flex-wrap items-center gap-3">
-            <div className="flex-1 min-w-[240px] relative">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            {/* Left-side Search */}
+            <div className="w-full md:max-w-md lg:max-w-lg relative">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search provider by name, Provider ID (e.g. GYMON-PROID00001), phone or email..."
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#00A389] focus:bg-white transition-all"
+                placeholder="Search provider by name, Provider ID (e.g. GNP-26-00001), phone or email..."
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-9 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-[#00A389] focus:bg-white transition-all"
               />
+              {isSearching ? (
+                <Loader2 className="h-4 w-4 text-[#00A389] absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin pointer-events-none" />
+              ) : searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setPage(1);
+                  }}
+                  className="h-4 w-4 text-slate-400 hover:text-slate-600 absolute right-3.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                  title="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
             </div>
 
-            <div className="flex items-center space-x-2 text-xs font-medium text-slate-600">
-              <span>Status:</span>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#00A389]"
+            {/* Right-side Filters with center separation gap */}
+            <div className="flex items-center space-x-3 shrink-0 self-start md:self-auto">
+              <div className="flex items-center space-x-2 text-xs font-medium text-slate-600">
+                <span>Status:</span>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-hidden focus:border-[#00A389] cursor-pointer"
+                >
+                  <option value="All">All Providers</option>
+                  <option value="Active">Active</option>
+                  <option value="Blocked">Blocked</option>
+                </select>
+              </div>
+
+              <button
+                onClick={() => {
+                  setSearchQuery('');
+                  setStatusFilter('All');
+                  setPage(1);
+                }}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center space-x-1.5 cursor-pointer transition-colors"
               >
-                <option value="All">All Providers</option>
-                <option value="Active">Active</option>
-                <option value="Blocked">Blocked</option>
-              </select>
+                <Filter className="h-3.5 w-3.5 text-slate-500" />
+                <span>Reset</span>
+              </button>
             </div>
-
-            <button
-              onClick={() => {
-                setSearchQuery('');
-                setStatusFilter('All');
-              }}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center space-x-1.5 cursor-pointer"
-            >
-              <Filter className="h-3.5 w-3.5 text-slate-500" />
-              <span>Reset</span>
-            </button>
           </div>
 
           {/* Providers Table */}
           <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[760px]">
+              <table className="w-full text-left text-xs min-w-[800px]">
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                     <th className="py-3.5 px-6">Provider Name</th>
                     <th className="py-3.5 px-4">Provider ID</th>
-                    <th className="py-3.5 px-4">Business / Contact</th>
+                    <th className="py-3.5 px-4 text-center">Gyms</th>
                     <th className="py-3.5 px-4 text-center">Total Leads</th>
                     <th className="py-3.5 px-6 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
                   {filteredProviders.map((provider) => {
-                    const displayId = provider.providerId || provider._id || provider.id;
+                    const displayId = formatProviderId(provider.providerId || provider._id || provider.id);
                     const pGyms = getProviderGyms(provider.name, provider.id);
-                    const pendingGyms = pGyms.filter(
-                      (g) => g.status === 'Pending Review' || g.status === 'PENDING_APPROVAL'
-                    );
                     const totalGyms = pGyms.length || provider.gymsCount || 0;
                     const isBlocked = isProviderBlocked(provider);
                     const leadsCount = getProviderLeadsCount(provider);
 
                     return (
                       <tr key={provider.id} className="hover:bg-slate-50/70 transition-colors">
-                        {/* 1. Provider Name: Name + Status beside + Gyms count after status */}
+                        {/* 1. Provider Name: Name + Status beside + Mobile & Email & Business */}
                         <td className="py-4 px-6 font-semibold text-slate-800">
                           <div className="flex items-center space-x-3.5">
                             <div className="h-10 w-10 rounded-2xl bg-teal-50 border border-teal-100 text-[#00A389] font-black text-sm flex items-center justify-center shrink-0 shadow-xs">
@@ -567,23 +624,25 @@ export default function GymProviders() {
                                     <span>Active</span>
                                   </span>
                                 )}
-
-                                {/* Gyms count beside of the name after status */}
-                                <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                  <Dumbbell className="w-3 h-3 text-blue-600" />
-                                  <span>{totalGyms} Gyms</span>
-                                  {pendingGyms.length > 0 && (
-                                    <span className="text-amber-700 font-extrabold ml-0.5">
-                                      ({pendingGyms.length} Pending)
-                                    </span>
-                                  )}
-                                </span>
                               </div>
 
                               <div className="text-[11px] text-slate-400 font-medium flex items-center space-x-1 mt-0.5">
                                 <Phone className="w-3 h-3 text-slate-400 shrink-0" />
                                 <span>{provider.phone}</span>
                               </div>
+
+                              {provider.email && (
+                                <div className="text-[11px] text-slate-400 font-medium flex items-center space-x-1 mt-0.5">
+                                  <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                                  <span className="truncate">{provider.email}</span>
+                                </div>
+                              )}
+
+                              {provider.businessName && (
+                                <div className="text-[10px] text-slate-400 truncate mt-0.5 font-medium">
+                                  {provider.businessName}
+                                </div>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -608,26 +667,25 @@ export default function GymProviders() {
                           </div>
                         </td>
 
-                        {/* 3. Business / Contact */}
-                        <td className="py-4 px-4 text-slate-600">
-                          <div className="flex items-center space-x-1.5 text-xs font-semibold text-slate-800">
-                            <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span className="truncate">{provider.email}</span>
-                          </div>
-                          {provider.businessName && (
-                            <div className="text-[11px] text-slate-400 truncate mt-0.5 font-medium">
-                              {provider.businessName}
-                            </div>
-                          )}
-                        </td>
-
-                        {/* 4. Total Leads */}
+                        {/* 3. Gyms Count (Clickable -> Opens Provider Details with Gyms tab) */}
                         <td className="py-4 px-4 text-center">
                           <button
                             onClick={() =>
-                              navigate(
-                                `/customer-leads?provider=${encodeURIComponent(provider.name)}&fromProvider=${provider.id}`
-                              )
+                              navigate(`/providers/${provider.id || (provider as any)._id}?tab=gyms`)
+                            }
+                            title={`Click to view all gyms for ${provider.name}`}
+                            className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200/70 font-extrabold text-xs shadow-xs transition-colors cursor-pointer"
+                          >
+                            <Building2 className="w-3.5 h-3.5 text-blue-600" />
+                            <span>{totalGyms} Gyms</span>
+                          </button>
+                        </td>
+
+                        {/* 4. Total Leads (Clickable -> Opens Provider Details with Leads tab) */}
+                        <td className="py-4 px-4 text-center">
+                          <button
+                            onClick={() =>
+                              navigate(`/providers/${provider.id || (provider as any)._id}?tab=leads`)
                             }
                             title={`Click to view all leads for ${provider.name}`}
                             className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/70 font-extrabold text-xs shadow-xs transition-colors cursor-pointer"
@@ -641,7 +699,7 @@ export default function GymProviders() {
                         <td className="py-4 px-6 text-right">
                           <div className="flex items-center justify-end space-x-2">
                             <button
-                              onClick={() => navigate(`/providers/${provider.id}`)}
+                              onClick={() => navigate(`/providers/${provider.id || (provider as any)._id}?tab=gyms`)}
                               className="font-bold text-[#00A389] hover:underline cursor-pointer px-2 py-1 text-xs"
                             >
                               View Details
@@ -666,8 +724,99 @@ export default function GymProviders() {
                       </tr>
                     );
                   })}
+
+                  {filteredProviders.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-12 text-center text-slate-400">
+                        <Users className="w-8 h-8 mx-auto text-slate-300 mb-2" />
+                        <p className="font-bold text-sm text-slate-700">No providers found</p>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          {debouncedSearch ? `No results matching "${debouncedSearch}"` : 'No providers match the selected filter.'}
+                        </p>
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
+            </div>
+
+            {/* Pagination Footer */}
+            <div className="px-6 py-4 bg-slate-50/50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 relative">
+              <div className="sm:w-1/3 text-center sm:text-left">
+                {totalProviders > 0 ? (
+                  <span>
+                    Showing{' '}
+                    <strong className="text-slate-800 font-bold">
+                      {(page - 1) * pageSize + 1}
+                    </strong>{' '}
+                    to{' '}
+                    <strong className="text-slate-800 font-bold">
+                      {Math.min(page * pageSize, totalProviders)}
+                    </strong>{' '}
+                    of <strong className="text-slate-800 font-bold">{totalProviders}</strong> providers
+                  </span>
+                ) : (
+                  <span>Showing 0 to 0 of 0 providers</span>
+                )}
+              </div>
+
+              {totalProviders > 0 && (
+                <div className="sm:w-1/3 flex items-center justify-center space-x-1.5">
+                  <button
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page <= 1 || isSearching}
+                    className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                    title="Previous page"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+
+                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((pNum) => {
+                    if (
+                      totalPages > 6 &&
+                      pNum !== 1 &&
+                      pNum !== totalPages &&
+                      Math.abs(pNum - page) > 1
+                    ) {
+                      if (pNum === 2 || pNum === totalPages - 1) {
+                        return (
+                          <span key={pNum} className="px-1 text-slate-400 select-none">
+                            ...
+                          </span>
+                        );
+                      }
+                      return null;
+                    }
+
+                    const isActive = pNum === page;
+                    return (
+                      <button
+                        key={pNum}
+                        onClick={() => setPage(pNum)}
+                        disabled={isSearching}
+                        className={`min-w-8 h-8 px-2.5 rounded-lg font-bold text-xs transition-all cursor-pointer ${
+                          isActive
+                            ? 'bg-[#00A389] text-white shadow-2xs'
+                            : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {pNum}
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={page >= totalPages || isSearching}
+                    className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                    title="Next page"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+
+              <div className="hidden sm:block sm:w-1/3" />
             </div>
           </div>
         </div>
@@ -678,416 +827,679 @@ export default function GymProviders() {
       {/* ========================================================= */}
       {!isLoading && providerId && selectedProvider && (() => {
         const providerGyms = getProviderGyms(selectedProvider.name, selectedProvider.id);
-        const { totalLeadsMonth, convertedLeadsMonth, revenueMonth } = getProviderMonthMetrics(selectedProvider);
+
+        // Real provider leads matching provider
+        const pName = (selectedProvider.name || '').toLowerCase().trim();
+        const gymsSet = new Set(providerGyms.map((g) => (g.gymName || '').toLowerCase().trim()));
+
+        const directMatches = (leads || []).filter((l) => {
+          const leadP = (l.providerName || '').toLowerCase().trim();
+          const leadG = (l.gymName || '').toLowerCase().trim();
+          return leadP === pName || (pName && (leadP.includes(pName) || pName.includes(leadP))) || gymsSet.has(leadG);
+        });
+
+        const providerLeadsList: LeadItem[] = directMatches;
+
+        // Filtered gyms
+        const qGym = gymSearchQuery.toLowerCase().trim();
+        const filteredGyms = qGym
+          ? providerGyms.filter(
+              (g) =>
+                g.gymName.toLowerCase().includes(qGym) ||
+                (g.city && g.city.toLowerCase().includes(qGym)) ||
+                (g.address && g.address.toLowerCase().includes(qGym)) ||
+                (g.gymId && g.gymId.toLowerCase().includes(qGym))
+            )
+          : providerGyms;
+
+        // Filtered leads
+        const qLead = leadSearchQuery.toLowerCase().trim();
+        const filteredLeads = providerLeadsList.filter((l) => {
+          const matchSearch =
+            qLead === '' ||
+            l.customerName.toLowerCase().includes(qLead) ||
+            l.customerPhone.includes(qLead) ||
+            (l.customerEmail && l.customerEmail.toLowerCase().includes(qLead)) ||
+            l.gymName.toLowerCase().includes(qLead);
+
+          const matchGym =
+            selectedGymLeadFilter === 'All' ||
+            l.gymName.toLowerCase().trim() === selectedGymLeadFilter.toLowerCase().trim();
+
+          const matchStatus =
+            selectedStatusLeadFilter === 'All' ||
+            l.status.toLowerCase() === selectedStatusLeadFilter.toLowerCase();
+
+          return matchSearch && matchGym && matchStatus;
+        });
+
+        // Leads pagination
+        const totalLeadPages = Math.max(1, Math.ceil(filteredLeads.length / leadPageSize));
+        const paginatedLeads = filteredLeads.slice(
+          (leadPage - 1) * leadPageSize,
+          leadPage * leadPageSize
+        );
+
+        const isBlocked = isProviderBlocked(selectedProvider);
+        const displayProviderId = formatProviderId(
+          selectedProvider.providerId || selectedProvider.id || (selectedProvider as any)._id
+        );
 
         return (
-          <div className="space-y-5">
-            {/* Top Profile Header Card (Matching Wireframe) */}
-            <div className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="flex items-center space-x-4">
-                {/* Square Avatar with Teal Initial */}
-                <div className="h-14 w-14 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-[#00A389] text-xl font-bold tracking-tight shrink-0">
-                  {selectedProvider.name.slice(0, 2).toUpperCase()}
-                </div>
-                <div>
-                  <div className="flex items-center space-x-3">
-                    <h2 className="text-xl font-bold text-slate-900 leading-tight">
-                      {selectedProvider.name}
-                    </h2>
-                    {isProviderBlocked(selectedProvider) ? (
-                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                        <span className="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse" />
-                        <span>Blocked</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                        <span>Active</span>
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs text-slate-500 font-medium mt-1 flex items-center space-x-1.5">
-                    <span>ID: <span className="font-mono">{selectedProvider.providerId || selectedProvider.id || (selectedProvider as any)._id}</span></span>
-                    <span className="text-slate-300">·</span>
-                    <span>Joined {formatJoinedDate(selectedProvider.createdAt || selectedProvider.registeredOn)}</span>
-                  </div>
-                </div>
-              </div>
+          <div className="space-y-6">
+            {/* 1. Header Back Navigation & Quick Actions */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                onClick={() => navigate('/providers')}
+                className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer shadow-2xs group"
+              >
+                <ArrowLeft className="h-3.5 w-3.5 text-slate-500 group-hover:-translate-x-0.5 transition-transform" />
+                <span>Back to Gym Providers</span>
+              </button>
 
-              {/* Action Buttons on Right */}
-              <div className="flex items-center space-x-3 shrink-0">
-                <button
-                  onClick={() =>
-                    navigate(`/providers/${selectedProvider.id || (selectedProvider as any)._id}/analysis`)
-                  }
-                  className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                  title={`View performance & revenue analytics for ${selectedProvider.name}`}
-                >
-                  <TrendingUp className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Analysis page</span>
-                </button>
-
-                <button
-                  onClick={() =>
-                    navigate(`/providers/${selectedProvider.id || (selectedProvider as any)._id}/leads`)
-                  }
-                  className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                  title={`View customer leads under ${selectedProvider.name}`}
-                >
-                  <Users className="w-3.5 h-3.5 text-[#00A389]" />
-                  <span>View leads</span>
-                </button>
-
-                <button
-                  onClick={() =>
-                    navigate(
-                      `/gyms/new?providerId=${selectedProvider.id || (selectedProvider as any)._id}&providerName=${encodeURIComponent(
-                        selectedProvider.name
-                      )}`
-                    )
-                  }
-                  className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-[#00A389] hover:bg-[#008f77] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                  <span>Add gym</span>
-                </button>
-              </div>
+              <button
+                onClick={() =>
+                  navigate(
+                    `/gyms/new?providerId=${selectedProvider.id || (selectedProvider as any)._id}&providerName=${encodeURIComponent(
+                      selectedProvider.name
+                    )}`
+                  )
+                }
+                className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-[#00A389] hover:bg-[#008f77] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Add gym</span>
+              </button>
             </div>
 
-            {/* 4 KPI Metric Cards in a single row */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Leads this month */}
-              <div
-                onClick={() =>
-                  navigate(`/providers/${selectedProvider.id || (selectedProvider as any)._id}/leads`)
-                }
-                className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs cursor-pointer hover:border-[#00A389]/60 hover:shadow-sm transition-all group"
-                title={`Click to view all leads for ${selectedProvider.name}`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-medium text-slate-500">
-                    Leads · this month
+            {/* 2. Basic Details Card */}
+            <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                <div className="flex items-center space-x-4">
+                  <div className="h-14 w-14 rounded-2xl bg-teal-50 border border-teal-100 flex items-center justify-center text-[#00A389] text-xl font-black tracking-tight shrink-0 shadow-2xs">
+                    {selectedProvider.name.slice(0, 2).toUpperCase()}
                   </div>
-                  <span className="text-xs font-bold text-[#00A389] opacity-0 group-hover:opacity-100 transition-opacity flex items-center space-x-0.5">
-                    <span>View</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </span>
-                </div>
-                <div className="text-3xl font-bold text-slate-900 mt-2">
-                  {totalLeadsMonth}
-                </div>
-                <div className="text-xs text-slate-400 mt-1 flex items-center justify-between">
-                  <span>Across all partner gyms</span>
-                  <span className="text-[11px] font-bold text-[#00A389] group-hover:underline">
-                    View leads →
-                  </span>
-                </div>
-              </div>
-
-              {/* Converted */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs">
-                <div className="text-xs font-medium text-slate-500">
-                  Converted
-                </div>
-                <div className="text-3xl font-bold text-slate-900 mt-2">
-                  {convertedLeadsMonth}
-                </div>
-                <div className="text-xs text-slate-400 mt-1">
-                  {totalLeadsMonth > 0 ? Math.round((convertedLeadsMonth / totalLeadsMonth) * 100) : 71}% conversion
-                </div>
-              </div>
-
-              {/* Revenue this month */}
-              <div
-                onClick={() =>
-                  navigate(`/providers/${selectedProvider.id || (selectedProvider as any)._id}/analysis`)
-                }
-                className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs cursor-pointer hover:border-[#00A389]/60 hover:shadow-sm transition-all group"
-                title={`Click to view revenue analysis for ${selectedProvider.name}`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-medium text-slate-500">
-                    Revenue · this month
-                  </div>
-                  <span className="text-xs font-bold text-[#00A389] opacity-0 group-hover:opacity-100 transition-opacity flex items-center space-x-0.5">
-                    <span>Analysis</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </span>
-                </div>
-                <div className="text-3xl font-bold text-slate-900 mt-2">
-                  ₹{revenueMonth.toLocaleString('en-IN')}
-                </div>
-                <div className="text-xs text-emerald-600 font-medium mt-1 flex items-center space-x-1">
-                  <span>▲ 14.8% vs last month</span>
-                </div>
-              </div>
-
-              {/* Registered gyms */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs">
-                <div className="text-xs font-medium text-slate-500">
-                  Registered gyms
-                </div>
-                <div className="text-3xl font-bold text-slate-900 mt-2">
-                  {providerGyms.length}
-                </div>
-                <div className="text-xs text-slate-400 mt-1 truncate">
-                  Under {selectedProvider.businessName || `${selectedProvider.name} Fitness`}
-                </div>
-              </div>
-            </div>
-
-            {/* Middle Two-Column Grid: Provider Information & Account Status */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Left (8 cols): Provider information */}
-              <div className="lg:col-span-8 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs">
-                <h3 className="text-base font-bold text-slate-900 mb-5">
-                  Provider information
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-5 gap-x-6 text-xs">
                   <div>
-                    <span className="text-slate-400 font-medium block">Business name</span>
-                    <span className="font-semibold text-slate-800 text-sm mt-0.5 block truncate">
-                      {selectedProvider.businessName || `${selectedProvider.name} Fitness`}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-400 font-medium block">Mobile number</span>
-                    <span className="font-semibold text-slate-800 text-sm mt-0.5 block">
-                      {selectedProvider.phone}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-400 font-medium block">Email</span>
-                    <span className="font-semibold text-slate-800 text-sm mt-0.5 block truncate">
-                      {selectedProvider.email}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-400 font-medium block">GST number</span>
-                    <span className="font-semibold text-slate-800 text-sm mt-0.5 block font-mono">
-                      {selectedProvider.gstNumber || '32ABCDE1234F1Z5'}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-400 font-medium block">Joined</span>
-                    <span className="font-semibold text-slate-800 text-sm mt-0.5 block">
-                      {formatJoinedDate(selectedProvider.createdAt || selectedProvider.registeredOn)}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-slate-400 font-medium block">Provider ID</span>
-                    <span className="font-semibold text-slate-800 text-sm mt-0.5 block font-mono">
-                      {selectedProvider.providerId || selectedProvider.id || (selectedProvider as any)._id}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right (4 cols): Account status */}
-              <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-xs flex flex-col justify-between">
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 mb-4">
-                    Account status
-                  </h3>
-
-                  {isProviderBlocked(selectedProvider) ? (
-                    <div className="bg-rose-50/80 border border-rose-200 rounded-xl p-3.5 mb-5">
-                      <div className="text-xs font-bold text-rose-800">
-                        Account Suspended / Blocked
-                      </div>
-                      <p className="text-[11px] text-rose-700/90 mt-1 leading-relaxed">
-                        Reason: "{selectedProvider.blockReason || 'Administrative suspension'}"
-                      </p>
+                    <div className="flex items-center space-x-3">
+                      <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                        {selectedProvider.name}
+                      </h2>
+                      {isBlocked ? (
+                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                          <span className="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse" />
+                          <span>Blocked</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          <span>Active Partner</span>
+                        </span>
+                      )}
                     </div>
-                  ) : (
-                    <div className="bg-emerald-50/70 border border-emerald-100 rounded-xl p-3.5 mb-5">
-                      <div className="text-xs font-bold text-emerald-800">
-                        Account in good standing
-                      </div>
-                      <p className="text-[11px] text-emerald-700/90 mt-1 leading-relaxed">
-                        Last active {selectedProvider.lastLogin || '15 Jul 2025, 09:20 AM'}. Blocking requires a mandatory audit reason.
-                      </p>
+                    <div className="text-xs text-slate-500 font-medium mt-1 flex items-center space-x-2">
+                      <span>ID: <span className="font-mono font-bold text-slate-700">{displayProviderId}</span></span>
+                      <span className="text-slate-300">·</span>
+                      <span>Joined {formatJoinedDate(selectedProvider.createdAt || selectedProvider.registeredOn)}</span>
                     </div>
-                  )}
+                  </div>
                 </div>
 
-                <div>
-                  {isProviderBlocked(selectedProvider) ? (
+                {/* Actions: Gym Analysis & Account Status */}
+                <div className="flex items-center space-x-2.5 shrink-0">
+                  <button
+                    onClick={() =>
+                      navigate(
+                        `/providers/${selectedProvider.id || (selectedProvider as any)._id}/analysis`
+                      )
+                    }
+                    className="px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#00A389] border border-teal-200/90 font-bold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer shadow-2xs"
+                    title={`View complete gym and revenue analysis for ${selectedProvider.name}`}
+                  >
+                    <TrendingUp className="h-4 w-4 text-[#00A389]" />
+                    <span>Gym Analysis</span>
+                  </button>
+
+                  {isBlocked ? (
                     <button
                       onClick={() => handleUnblock(selectedProvider.id, selectedProvider.name)}
-                      className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer shadow-xs"
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer shadow-xs"
                     >
                       <Check className="h-4 w-4" />
-                      <span>Reactivate provider</span>
+                      <span>Reactivate Provider</span>
                     </button>
                   ) : (
                     <button
                       onClick={() => triggerBlockModal(selectedProvider.id, selectedProvider.name)}
-                      className="w-full py-2.5 px-3 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-600 font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
+                      className="px-4 py-2 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-600 font-bold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer"
                     >
                       <Ban className="h-4 w-4" />
-                      <span>Block provider</span>
+                      <span>Block Provider</span>
                     </button>
                   )}
                 </div>
               </div>
+
+              {/* Provider Info Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-5 text-xs">
+                <div>
+                  <span className="text-slate-400 font-medium block">Business Name</span>
+                  <span className="font-bold text-slate-800 text-sm mt-0.5 block truncate">
+                    {selectedProvider.businessName || `${selectedProvider.name} Fitness`}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 font-medium block">Mobile Number</span>
+                  <span className="font-bold text-slate-800 text-sm mt-0.5 block font-mono">
+                    {selectedProvider.phone}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 font-medium block">Email Address</span>
+                  <span className="font-bold text-slate-800 text-sm mt-0.5 block truncate">
+                    {selectedProvider.email}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 font-medium block">GST Number</span>
+                  <span className="font-bold text-slate-800 text-sm mt-0.5 block font-mono">
+                    {selectedProvider.gstNumber || '32ABCDE1234F1Z5'}
+                  </span>
+                </div>
+              </div>
             </div>
 
-            {/* Bottom Section: Registered Gyms Table */}
-            <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden p-6">
-              <div className="flex items-center justify-between pb-5 border-b border-slate-100 mb-2">
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 tracking-tight">
-                    Registered gyms ({providerGyms.length})
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Physical fitness centers operating under {selectedProvider.name}
-                  </p>
-                </div>
+            {/* 3. The 2 TABS Container */}
+            <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+              {/* Tab Switcher Headers */}
+              <div className="px-6 pt-4 border-b border-slate-200/80 flex items-center space-x-2 bg-slate-50/50">
+                <button
+                  onClick={() => setSearchParams({ tab: 'gyms' })}
+                  className={`pb-3.5 px-4 text-xs font-black transition-all border-b-2 flex items-center space-x-2 cursor-pointer ${
+                    activeTab === 'gyms'
+                      ? 'border-[#00A389] text-[#00A389]'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <Building2 className="w-4 h-4" />
+                  <span>Gyms ({providerGyms.length})</span>
+                </button>
 
                 <button
-                  onClick={() =>
-                    navigate(
-                      `/gyms/new?providerId=${selectedProvider.id || (selectedProvider as any)._id}&providerName=${encodeURIComponent(
-                        selectedProvider.name
-                      )}`
-                    )
-                  }
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#00A389] hover:bg-[#008f77] shadow-xs flex items-center space-x-1.5 cursor-pointer transition-colors"
+                  onClick={() => setSearchParams({ tab: 'leads' })}
+                  className={`pb-3.5 px-4 text-xs font-black transition-all border-b-2 flex items-center space-x-2 cursor-pointer ${
+                    activeTab === 'leads'
+                      ? 'border-[#00A389] text-[#00A389]'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
                 >
-                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                  <span>Add gym</span>
+                  <UserPlus className="w-4 h-4" />
+                  <span>Customer Leads ({providerLeadsList.length})</span>
                 </button>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs min-w-[760px]">
-                  <thead>
-                    <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      <th className="py-3 px-2">Gym Name</th>
-                      <th className="py-3 px-4">City</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4">Submitted On</th>
-                      <th className="py-3 px-4">Leads This Month</th>
-                      <th className="py-3 px-2 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium">
-                    {providerGyms.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="text-center py-12 text-slate-400">
-                          <Dumbbell className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                          <p className="font-bold text-slate-700">No gyms registered yet</p>
-                          <p className="text-xs text-slate-400 mt-0.5">
-                            Click "Add gym" above to register the first fitness center.
-                          </p>
-                        </td>
-                      </tr>
-                    ) : (
-                      providerGyms.map((gym) => {
-                        const gymLeadsCount = getGymLeadsThisMonth(gym);
+              {/* TAB 1: GYMS LIST */}
+              {activeTab === 'gyms' && (
+                <div className="p-6 space-y-4">
+                  {/* Gym Search Bar */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="relative flex-1 max-w-md">
+                      <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={gymSearchQuery}
+                        onChange={(e) => setGymSearchQuery(e.target.value)}
+                        placeholder="Search gyms by name, address, or city..."
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-[#00A389] focus:bg-white transition-colors"
+                      />
+                      {gymSearchQuery && (
+                        <button
+                          onClick={() => setGymSearchQuery('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
 
-                        return (
-                          <tr key={gym.id} className="hover:bg-slate-50/60 transition-colors">
-                            {/* Gym Name */}
-                            <td className="py-4 px-2">
-                              <span className="font-bold text-slate-800 text-sm block">
-                                {gym.gymName}
-                              </span>
-                              <span className="text-xs text-slate-400 font-normal mt-0.5 block truncate max-w-sm">
-                                {gym.address}
-                              </span>
-                            </td>
+                    <span className="text-xs text-slate-400 font-medium">
+                      Showing {filteredGyms.length} of {providerGyms.length} gyms
+                    </span>
+                  </div>
 
-                            {/* City */}
-                            <td className="py-4 px-4 text-slate-600 font-medium">
-                              {gym.city}
-                            </td>
-
-                            {/* Status */}
-                            <td className="py-4 px-4">
-                              <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${gym.status === 'Live' || gym.status === 'APPROVED'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : gym.status === 'Pending Review' || gym.status === 'PENDING_APPROVAL'
-                                    ? 'bg-amber-50 text-amber-700'
-                                    : 'bg-slate-100 text-slate-600'
-                                  }`}
-                              >
-                                {gym.status === 'Live' || gym.status === 'APPROVED' ? 'Approved' : gym.status === 'Pending Review' || gym.status === 'PENDING_APPROVAL' ? 'Pending' : gym.status}
-                              </span>
-                            </td>
-
-                            {/* Submitted On */}
-                            <td className="py-4 px-4 text-slate-600 font-medium text-xs">
-                              {formatJoinedDate(gym.submittedOn || gym.createdAt)}
-                            </td>
-
-                            {/* Leads this month */}
-                            <td className="py-4 px-4 text-slate-700 font-semibold">
-                              <div className="flex items-center space-x-2">
-                                <span className="font-bold text-slate-800">{gymLeadsCount}</span>
-                                <button
-                                  onClick={() =>
-                                    navigate(`/gyms/${gym.id || (gym as any)._id}/leads`)
-                                  }
-                                  className="inline-flex items-center space-x-0.5 text-[11px] font-bold text-[#00A389] hover:underline cursor-pointer"
-                                  title={`View leads exclusively for ${gym.gymName}`}
-                                >
-                                  <span>View leads</span>
-                                  <ArrowRight className="w-3 h-3" />
-                                </button>
-                              </div>
-                            </td>
-
-                            {/* Actions */}
-                            <td className="py-4 px-2 text-right">
-                              <div className="flex items-center justify-end space-x-3">
-                                <button
-                                  onClick={() =>
-                                    navigate(`/gyms/${gym.id || (gym as any)._id}/leads`)
-                                  }
-                                  className="font-bold text-slate-600 hover:text-[#00A389] hover:underline cursor-pointer text-xs"
-                                  title={`View customer leads for ${gym.gymName}`}
-                                >
-                                  Leads
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    const targetGymId = gym.id || (gym as any)._id;
-                                    const pId = selectedProvider.id || (selectedProvider as any)._id || (selectedProvider as any).providerId;
-                                    if (typeof window !== 'undefined') {
-                                      sessionStorage.setItem('gymon_last_provider_id', pId || '');
-                                      sessionStorage.setItem('gymon_last_provider_name', selectedProvider.name || '');
-                                      sessionStorage.setItem('gymon_came_from_provider', 'true');
-                                    }
-                                    navigate(
-                                      `/gyms/${targetGymId}?fromProvider=${pId}&providerName=${encodeURIComponent(
-                                        selectedProvider.name
-                                      )}`,
-                                      { state: { fromProviderId: pId, fromProviderName: selectedProvider.name } }
-                                    );
-                                  }}
-                                  className="font-bold text-[#00A389] hover:underline cursor-pointer text-xs"
-                                >
-                                  View
-                                </button>
-                              </div>
+                  {/* Gyms Table */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs min-w-[700px]">
+                      <thead>
+                        <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/40">
+                          <th className="py-3 px-4">Gym Name & Location</th>
+                          <th className="py-3 px-4">City</th>
+                          <th className="py-3 px-4">Pass Rates</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-medium">
+                        {filteredGyms.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="text-center py-12 text-slate-400">
+                              <Dumbbell className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                              <p className="font-bold text-slate-700">No gyms found</p>
+                              <p className="text-xs text-slate-400 mt-0.5">
+                                {gymSearchQuery ? `No gyms matching "${gymSearchQuery}"` : 'No gyms registered under this provider.'}
+                              </p>
                             </td>
                           </tr>
+                        ) : (
+                          filteredGyms.map((gym, gymIdx) => {
+                            const gymDisplayId = formatGymId(gym.gymId, gymIdx);
+                            const targetGymId = gym.id || (gym as any)._id;
+
+                            return (
+                              <tr key={gym.id || gymIdx} className="hover:bg-slate-50/60 transition-colors">
+                                {/* Gym Name & ID */}
+                                <td className="py-4 px-4">
+                                  <button
+                                    onClick={() => navigate(`/gyms/${targetGymId}`)}
+                                    className="font-bold text-slate-900 text-sm hover:text-[#00A389] hover:underline cursor-pointer block text-left"
+                                  >
+                                    {gym.gymName}
+                                  </button>
+                                  <span className="text-xs text-slate-400 font-normal mt-0.5 block truncate max-w-xs">
+                                    {gym.address || 'Address not specified'}
+                                  </span>
+                                  <div className="mt-1">
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-mono font-bold text-slate-700">
+                                      {gymDisplayId}
+                                    </span>
+                                  </div>
+                                </td>
+
+                                {/* City */}
+                                <td className="py-4 px-4 text-slate-600 font-medium">
+                                  {gym.city || 'Kochi'}
+                                </td>
+
+                                {/* Pass Rates */}
+                                <td className="py-4 px-4 text-slate-600">
+                                  <div className="font-bold text-slate-800">
+                                    ₹{gym.dayPassPrice || 150} <span className="text-[10px] font-normal text-slate-400">/day</span>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500">
+                                    ₹{gym.monthlyMembershipPrice || 2000} <span className="text-[10px] font-normal text-slate-400">/mo</span>
+                                  </div>
+                                </td>
+
+                                {/* Status */}
+                                <td className="py-4 px-4">
+                                  <span
+                                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                      gym.status === 'Live' || gym.status === 'APPROVED'
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                    }`}
+                                  >
+                                    {gym.status === 'Live' || gym.status === 'APPROVED'
+                                      ? 'Live'
+                                      : 'Pending'}
+                                  </span>
+                                </td>
+
+                                {/* Action to Gym Details Page */}
+                                <td className="py-4 px-4 text-right">
+                                  <button
+                                    onClick={() => navigate(`/gyms/${targetGymId}`)}
+                                    className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#00A389] font-bold text-xs cursor-pointer transition-colors shadow-2xs"
+                                  >
+                                    <span>View Gym Details</span>
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: CUSTOMER LEADS */}
+              {activeTab === 'leads' && (
+                <div className="p-6 space-y-4">
+                  {/* Filters Bar: Search + Gym Filter + Status Tabs */}
+                  <div className="space-y-3">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                      {/* Lead Search Query */}
+                      <div className="relative flex-1 max-w-md">
+                        <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={leadSearchQuery}
+                          onChange={(e) => {
+                            setLeadSearchQuery(e.target.value);
+                            setLeadPage(1);
+                          }}
+                          placeholder="Search customer name, phone, email, or gym..."
+                          className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-hidden focus:border-[#00A389] focus:bg-white transition-colors"
+                        />
+                        {leadSearchQuery && (
+                          <button
+                            onClick={() => {
+                              setLeadSearchQuery('');
+                              setLeadPage(1);
+                            }}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Gym Filter Dropdown under this Provider */}
+                      <div className="relative">
+                        <select
+                          value={selectedGymLeadFilter}
+                          onChange={(e) => {
+                            setSelectedGymLeadFilter(e.target.value);
+                            setLeadPage(1);
+                          }}
+                          className="appearance-none bg-slate-50 border border-slate-200 rounded-xl px-3 pr-8 py-2 text-xs font-bold text-slate-700 focus:outline-hidden focus:border-[#00A389] cursor-pointer"
+                        >
+                          <option value="All">All gyms under {selectedProvider.name} ({providerLeadsList.length})</option>
+                          {providerGyms.map((g) => {
+                            const countForGym = providerLeadsList.filter(
+                              (l) => l.gymName.toLowerCase().trim() === g.gymName.toLowerCase().trim()
+                            ).length;
+                            return (
+                              <option key={g.id || (g as any)._id} value={g.gymName}>
+                                {g.gymName} ({countForGym})
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                    </div>
+
+                    {/* Status Filter Tabs */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-2">
+                        Status:
+                      </span>
+                      {['All', 'Closed', 'Contacted', 'New', 'Viewed'].map((st) => {
+                        const count =
+                          st === 'All'
+                            ? providerLeadsList.length
+                            : providerLeadsList.filter(
+                                (l) => l.status.toLowerCase() === st.toLowerCase()
+                              ).length;
+                        const isSelected = selectedStatusLeadFilter === st;
+                        return (
+                          <button
+                            key={st}
+                            onClick={() => {
+                              setSelectedStatusLeadFilter(st);
+                              setLeadPage(1);
+                            }}
+                            className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#00A389] text-white shadow-xs'
+                                : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200/80'
+                            }`}
+                          >
+                            {st === 'Closed' ? 'Closed / Converted' : st} ({count})
+                          </button>
                         );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Leads Table */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs min-w-[700px]">
+                      <thead>
+                        <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/40">
+                          <th className="py-3 px-4">Customer</th>
+                          <th className="py-3 px-4">Contact</th>
+                          <th className="py-3 px-4">Gym Facility</th>
+                          <th className="py-3 px-4">Visit Date & Time</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-medium">
+                        {paginatedLeads.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="text-center py-12 text-slate-400">
+                              <Users className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                              <p className="font-bold text-slate-700">No leads found</p>
+                              <p className="text-xs text-slate-400 mt-0.5">
+                                No leads match your selected search or filter criteria.
+                              </p>
+                            </td>
+                          </tr>
+                        ) : (
+                          paginatedLeads.map((lead) => {
+                            const isClosed = lead.status === 'Closed' || lead.status === 'CLOSED';
+                            const isContacted = lead.status === 'Contacted' || lead.status === 'CONTACTED';
+                            const isNew = lead.status === 'New' || lead.status === 'NEW';
+
+                            return (
+                              <tr key={lead.id} className="hover:bg-slate-50/60 transition-colors">
+                                {/* Customer */}
+                                <td className="py-4 px-4">
+                                  <span className="font-bold text-slate-900 block">
+                                    {lead.customerName}
+                                  </span>
+                                  <span className="text-[11px] text-slate-400 block font-mono">
+                                    {lead.id}
+                                  </span>
+                                </td>
+
+                                {/* Contact */}
+                                <td className="py-4 px-4 font-mono font-medium text-slate-700">
+                                  <div>{lead.customerPhone}</div>
+                                  {lead.customerEmail && (
+                                    <div className="text-[11px] text-slate-400 font-sans truncate max-w-[150px]">
+                                      {lead.customerEmail}
+                                    </div>
+                                  )}
+                                </td>
+
+                                {/* Gym Facility */}
+                                <td className="py-4 px-4 text-slate-800 font-semibold">
+                                  <div>{lead.gymName}</div>
+                                  <div className="text-[11px] text-slate-400 font-normal">{lead.gymCity}</div>
+                                </td>
+
+                                {/* Visit Date & Time */}
+                                <td className="py-4 px-4 text-slate-600">
+                                  <div className="font-bold text-slate-800">{lead.visitDate}</div>
+                                  <div className="text-[11px] text-slate-400">{lead.time}</div>
+                                </td>
+
+                                {/* Status */}
+                                <td className="py-4 px-4">
+                                  <span
+                                    className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                                      isClosed
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : isContacted
+                                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                        : isNew
+                                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                        : 'bg-slate-100 text-slate-700 border-slate-200'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`w-1.5 h-1.5 rounded-full ${
+                                        isClosed ? 'bg-emerald-500' : isContacted ? 'bg-blue-500' : 'bg-amber-500'
+                                      }`}
+                                    />
+                                    <span>{lead.status}</span>
+                                  </span>
+                                </td>
+
+                                {/* Actions */}
+                                <td className="py-4 px-4 text-right">
+                                  <button
+                                    onClick={() => setSelectedLeadForModal(lead)}
+                                    className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer transition-colors shadow-2xs"
+                                  >
+                                    Details
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Centered Pagination for Leads */}
+                  {filteredLeads.length > 0 && (
+                    <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+                      <div className="sm:w-1/3 text-center sm:text-left">
+                        <span>
+                          Showing{' '}
+                          <strong className="text-slate-800 font-bold">
+                            {(leadPage - 1) * leadPageSize + 1}
+                          </strong>{' '}
+                          to{' '}
+                          <strong className="text-slate-800 font-bold">
+                            {Math.min(leadPage * leadPageSize, filteredLeads.length)}
+                          </strong>{' '}
+                          of <strong className="text-slate-800 font-bold">{filteredLeads.length}</strong> leads
+                        </span>
+                      </div>
+
+                      <div className="sm:w-1/3 flex items-center justify-center space-x-1.5">
+                        <button
+                          onClick={() => setLeadPage((p) => Math.max(1, p - 1))}
+                          disabled={leadPage <= 1}
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                          title="Previous page"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </button>
+
+                        {Array.from({ length: totalLeadPages }, (_, i) => i + 1).map((pNum) => {
+                          if (
+                            totalLeadPages > 6 &&
+                            pNum !== 1 &&
+                            pNum !== totalLeadPages &&
+                            Math.abs(pNum - leadPage) > 1
+                          ) {
+                            if (pNum === 2 || pNum === totalLeadPages - 1) {
+                              return (
+                                <span key={pNum} className="px-1 text-slate-400 select-none">
+                                  ...
+                                </span>
+                              );
+                            }
+                            return null;
+                          }
+
+                          const isActive = pNum === leadPage;
+                          return (
+                            <button
+                              key={pNum}
+                              onClick={() => setLeadPage(pNum)}
+                              className={`min-w-8 h-8 px-2.5 rounded-lg font-bold text-xs transition-all cursor-pointer ${
+                                isActive
+                                  ? 'bg-[#00A389] text-white shadow-2xs'
+                                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              {pNum}
+                            </button>
+                          );
+                        })}
+
+                        <button
+                          onClick={() => setLeadPage((p) => Math.min(totalLeadPages, p + 1))}
+                          disabled={leadPage >= totalLeadPages}
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                          title="Next page"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="hidden sm:block sm:w-1/3" />
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
+
+            {/* Lead Details Modal */}
+            {selectedLeadForModal && (
+              <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
+                <div className="bg-white rounded-3xl max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                  <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                      <h3 className="text-base font-black text-slate-900 tracking-tight">
+                        Lead Details - {selectedLeadForModal.customerName}
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Inquiry under {selectedProvider.name}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setSelectedLeadForModal(null)}
+                      className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <div className="p-6 space-y-3 text-xs">
+                    <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2.5">
+                      <div className="flex justify-between py-1 border-b border-slate-200/60">
+                        <span className="text-slate-500 font-medium">Customer Name</span>
+                        <span className="font-bold text-slate-900">{selectedLeadForModal.customerName}</span>
+                      </div>
+                      <div className="flex justify-between py-1 border-b border-slate-200/60">
+                        <span className="text-slate-500 font-medium">Contact Phone</span>
+                        <span className="font-bold text-slate-900 font-mono">{selectedLeadForModal.customerPhone}</span>
+                      </div>
+                      {selectedLeadForModal.customerEmail && (
+                        <div className="flex justify-between py-1 border-b border-slate-200/60">
+                          <span className="text-slate-500 font-medium">Email Address</span>
+                          <span className="font-semibold text-slate-800">{selectedLeadForModal.customerEmail}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between py-1 border-b border-slate-200/60">
+                        <span className="text-slate-500 font-medium">Gym Facility</span>
+                        <span className="font-bold text-slate-900">{selectedLeadForModal.gymName}</span>
+                      </div>
+                      <div className="flex justify-between py-1 border-b border-slate-200/60">
+                        <span className="text-slate-500 font-medium">Visit Date & Time</span>
+                        <span className="font-bold text-slate-900">
+                          {selectedLeadForModal.visitDate} at {selectedLeadForModal.time || '10:00 AM'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between py-1">
+                        <span className="text-slate-500 font-medium">Status</span>
+                        <span className="font-bold text-[#00A389]">{selectedLeadForModal.status}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
+                    <button
+                      onClick={() => setSelectedLeadForModal(null)}
+                      className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs cursor-pointer shadow-xs transition-colors"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         );
       })()}
@@ -1121,14 +1533,9 @@ export default function GymProviders() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-base font-black text-slate-900 tracking-tight">
-                  Register New Gym Provider
-                </h3>
-                <p className="text-[11px] text-slate-400 font-medium">
-                  Create provider login credentials and unique ID
-                </p>
-              </div>
+              <h3 className="text-base font-black text-slate-900 tracking-tight">
+                Register New Gym Provider
+              </h3>
               <button
                 onClick={() => setIsAddModalOpen(false)}
                 className="text-slate-400 hover:text-slate-700 p-1.5 rounded-xl hover:bg-slate-100 cursor-pointer transition-colors"
@@ -1189,7 +1596,7 @@ export default function GymProviders() {
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-xs font-bold text-slate-700 flex items-center space-x-1.5">
                     <KeyRound className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Password (Auto-generated) *</span>
+                    <span>Password *</span>
                   </label>
                   <button
                     type="button"
@@ -1234,9 +1641,6 @@ export default function GymProviders() {
                     </button>
                   </div>
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1 font-medium">
-                  A strong password has been generated automatically and will be saved for this provider.
-                </p>
               </div>
 
               {/* Buttons */}
@@ -1281,6 +1685,25 @@ export default function GymProviders() {
                 title="Close"
               >
                 <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="bg-emerald-50 border border-emerald-200/90 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs text-emerald-800">
+              <div className="flex items-center space-x-2">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                <span>
+                  <strong>No Verification Needed:</strong> Admin additions are pre-approved and published Live immediately.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddGymModalOpen(false);
+                  navigate(`/gyms/new?providerId=${selectedProvider.id || (selectedProvider as any)._id}&providerName=${encodeURIComponent(selectedProvider.name)}`);
+                }}
+                className="text-[11px] font-bold text-[#00A389] hover:underline cursor-pointer ml-2 shrink-0 whitespace-nowrap"
+              >
+                Configure Full Slots →
               </button>
             </div>
 
@@ -1390,6 +1813,20 @@ export default function GymProviders() {
                 </div>
               </div>
 
+              {/* Gym Rules */}
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Gym Rules
+                </label>
+                <textarea
+                  rows={2}
+                  value={newGymRules}
+                  onChange={(e) => setNewGymRules(e.target.value)}
+                  placeholder="e.g. Carry clean indoor shoes, wipe down equipment after use..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#00A389] font-medium resize-y"
+                />
+              </div>
+
               {/* Buttons */}
               <div className="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100">
                 <button
@@ -1403,7 +1840,7 @@ export default function GymProviders() {
                   type="submit"
                   className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#00A389] hover:bg-[#008f77] shadow-xs cursor-pointer transition-colors"
                 >
-                  Save & Register Gym
+                  Save & Publish Live
                 </button>
               </div>
             </form>
@@ -1440,9 +1877,8 @@ export default function GymProviders() {
 
             {/* Text Box to describe reason for block (as requested in wireframe) */}
             <div>
-              <label className="text-xs font-bold text-slate-800 block mb-1.5 flex items-center space-x-1">
-                <span>Reason for block *</span>
-                <span className="text-rose-500 font-normal text-[11px]">(Required)</span>
+              <label className="text-xs font-bold text-slate-800 block mb-1.5">
+                Reason for block *
               </label>
               <textarea
                 required
@@ -1474,6 +1910,20 @@ export default function GymProviders() {
           </div>
         </div>
       )}
+
+      {/* CONFIRM UNBLOCK MODAL */}
+      <ConfirmModal
+        isOpen={Boolean(unblockTarget)}
+        onClose={() => setUnblockTarget(null)}
+        onConfirm={handleConfirmUnblock}
+        title="Unblock Gym Provider"
+        itemName={unblockTarget?.name}
+        itemType="Provider"
+        description={`Are you sure you want to unblock provider "${unblockTarget?.name}"? They will regain access to their portal and their gyms will be reinstated.`}
+        confirmText="Unblock"
+        variant="primary"
+        isLoading={isUnblocking}
+      />
     </div>
   );
 }

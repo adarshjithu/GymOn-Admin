@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { GymOnLogo, GymOnIcon } from '../common/GymOnLogo';
 import {
   LayoutDashboard,
   BarChart3,
@@ -16,8 +17,11 @@ import {
   Sparkles,
   Layers,
   Activity,
+  Tag,
   X,
   BookOpen,
+  HelpCircle,
+  Mail,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -62,21 +66,19 @@ export default function Sidebar({
       `}
     >
       {/* Brand Logo Header */}
-      <div className="px-5 py-4 sm:px-6 sm:py-5 flex items-center justify-between border-b border-slate-800/80">
+      <div className="px-4 py-4 sm:px-5 sm:py-5 flex items-center justify-between border-b border-slate-800/80 min-h-[69px]">
         <div
           onClick={() => {
             navigate('/dashboard');
             handleNavClick();
           }}
-          className="flex items-center space-x-3 cursor-pointer"
+          className="flex items-center cursor-pointer min-w-0"
         >
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-[#00A389] to-[#00C49F] flex items-center justify-center shadow-md shadow-[#00C49F]/20 shrink-0">
-            <Dumbbell className="h-5 w-5 text-white stroke-[2.5]" />
-          </div>
-          {(isSidebarOpen || isMobileOpen) && (
-            <div className="flex items-center space-x-1">
-              <span className="text-xl font-black tracking-wide text-white">GYM</span>
-              <span className="text-xl font-black tracking-wide text-[#00C49F]">ON</span>
+          {isSidebarOpen || isMobileOpen ? (
+            <GymOnLogo size="md" />
+          ) : (
+            <div className="w-full flex justify-center">
+              <GymOnIcon className="h-8 w-8" />
             </div>
           )}
         </div>
@@ -229,6 +231,40 @@ export default function Sidebar({
           {(isSidebarOpen || isMobileOpen) && <span className="truncate">Blogs</span>}
         </NavLink>
 
+        {/* FAQ Management */}
+        <NavLink
+          to="/faqs"
+          onClick={handleNavClick}
+          className={({ isActive }) =>
+            `w-full flex items-center space-x-3.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              isActive
+                ? 'bg-[#00A389] text-white shadow-md shadow-[#00A389]/30'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+            }`
+          }
+          title="FAQs"
+        >
+          <HelpCircle className="h-4 w-4 shrink-0" />
+          {(isSidebarOpen || isMobileOpen) && <span className="truncate">FAQs</span>}
+        </NavLink>
+
+        {/* Contacts Management */}
+        <NavLink
+          to="/contacts"
+          onClick={handleNavClick}
+          className={({ isActive }) =>
+            `w-full flex items-center space-x-3.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              isActive
+                ? 'bg-[#00A389] text-white shadow-md shadow-[#00A389]/30'
+                : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+            }`
+          }
+          title="Contacts"
+        >
+          <Mail className="h-4 w-4 shrink-0" />
+          {(isSidebarOpen || isMobileOpen) && <span className="truncate">Contacts</span>}
+        </NavLink>
+
         {/* 6. Master Data (Expandable accordion) */}
         <div>
           <button
@@ -315,6 +351,20 @@ export default function Sidebar({
               >
                 <Activity className="h-3 w-3 shrink-0" />
                 <span>Crowd Levels</span>
+              </NavLink>
+              <NavLink
+                to="/master-data/blog-categories"
+                onClick={handleNavClick}
+                className={({ isActive }) =>
+                  `w-full text-left px-3 py-1.5 rounded-lg text-[11px] font-medium flex items-center space-x-2 transition-colors cursor-pointer ${
+                    isActive
+                      ? 'text-[#00C49F] font-bold bg-[#00A389]/10'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`
+                }
+              >
+                <Tag className="h-3 w-3 shrink-0" />
+                <span>Blog Categories</span>
               </NavLink>
             </div>
           )}

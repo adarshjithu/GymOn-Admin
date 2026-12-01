@@ -1,16 +1,17 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import type { AdminRole } from '../types';
 
 export interface CurrentAdmin {
   id: string;
   name: string;
   email: string;
-  role: 'Super Admin' | 'Sub Admin';
+  role: AdminRole;
 }
 
 interface AuthContextType {
   currentAdmin: CurrentAdmin;
-  login: (email: string, explicitRole?: 'Super Admin' | 'Sub Admin') => void;
-  switchRole: (role: 'Super Admin' | 'Sub Admin') => void;
+  login: (email: string, explicitRole?: AdminRole) => void;
+  switchRole: (role: AdminRole) => void;
   logout: () => void;
   isSuperAdmin: boolean;
 }
@@ -19,7 +20,7 @@ const DEFAULT_SUPER_ADMIN: CurrentAdmin = {
   id: 'adm-1',
   name: 'Admin',
   email: 'admin@gymon.in',
-  role: 'Super Admin',
+  role: 'super_admin',
 };
 
 const AuthContext = createContext<AuthContextType>({
@@ -30,14 +31,21 @@ const AuthContext = createContext<AuthContextType>({
   isSuperAdmin: true,
 });
 
+function normalizeRole(raw: any): AdminRole | null {
+  if (raw === 'super_admin' || raw === 'Super Admin') return 'super_admin';
+  if (raw === 'sub_admin' || raw === 'Sub Admin') return 'sub_admin';
+  return null;
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentAdmin, setCurrentAdmin] = useState<CurrentAdmin>(() => {
     try {
       const saved = localStorage.getItem('gymon_current_admin');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed && (parsed.role === 'Super Admin' || parsed.role === 'Sub Admin')) {
-          return parsed;
+        const normalized = parsed ? normalizeRole(parsed.role) : null;
+        if (parsed && normalized) {
+          return { ...parsed, role: normalized };
         }
       }
     } catch {
@@ -54,27 +62,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [currentAdmin]);
 
-  const login = (email: string, explicitRole?: 'Super Admin' | 'Sub Admin') => {
-    const role: 'Super Admin' | 'Sub Admin' =
-      explicitRole || (email.toLowerCase().trim() === 'admin@gymon.in' ? 'Super Admin' : 'Sub Admin');
-    const name = role === 'Super Admin' ? 'Admin' : (email.split('@')[0] || 'Sub Admin');
+  const login = (email: string, explicitRole?: AdminRole) => {
+    const role: AdminRole =
+      explicitRole || (email.toLowerCase().trim() === 'admin@gymon.in' ? 'super_admin' : 'sub_admin');
+    const name = role === 'super_admin' ? 'Admin' : (email.split('@')[0] || 'Sub Admin');
     setCurrentAdmin({
-      id: role === 'Super Admin' ? 'adm-1' : `sub-${Date.now()}`,
+      id: role === 'super_admin' ? 'adm-1' : `sub-${Date.now()}`,
       name: name.charAt(0).toUpperCase() + name.slice(1),
       email,
       role,
     });
   };
 
-  const switchRole = (role: 'Super Admin' | 'Sub Admin') => {
-    if (role === 'Super Admin') {
+  const switchRole = (role: AdminRole) => {
+    if (role === 'super_admin') {
       setCurrentAdmin(DEFAULT_SUPER_ADMIN);
     } else {
       setCurrentAdmin({
         id: 'adm-2',
         name: 'John Doe',
         email: 'john@gymon.in',
-        role: 'Sub Admin',
+        role: 'sub_admin',
       });
     }
   };
@@ -90,7 +98,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         switchRole,
         logout,
-        isSuperAdmin: currentAdmin.role === 'Super Admin',
+        isSuperAdmin: currentAdmin.role === 'super_admin',
       }}
     >
       {children}

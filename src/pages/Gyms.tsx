@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useOutletContext, useSearchParams, useLocation } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   Building2,
   CheckCircle2,
@@ -24,18 +25,21 @@ import {
   ExternalLink,
   Copy,
   Tag,
-  DollarSign,
   ChevronRight,
   TrendingUp,
   Filter,
   X,
   Users,
   History,
-  ShieldCheck,
+  BarChart2,
+  Edit2,
 } from 'lucide-react';
-import type { GymItem, MasterCity, LeadItem } from '../types';
+import type { GymItem, LeadItem } from '../types';
 import { adminApi } from '../api/adminApi';
 import GymReviewModal from '../components/gyms/GymReviewModal';
+import { GymsListSkeleton, GymDetailsSkeleton } from '../components/skeletons';
+import ConfirmModal from '../components/common/ConfirmModal';
+import { formatGymId } from '../utils/idUtils';
 
 export default function Gyms() {
   const { gymId } = useParams<{ gymId?: string }>();
@@ -49,12 +53,10 @@ export default function Gyms() {
   const fromProviderName = searchParams.get('providerName') || (location.state as any)?.fromProviderName;
 
   const [gyms, setGyms] = useState<GymItem[]>([]);
-  const [masterCities, setMasterCities] = useState<MasterCity[]>([]);
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING_APPROVAL' | 'APPROVED' | 'INACTIVE'>('ALL');
-  const [selectedCityFilter, setSelectedCityFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'recently' | 'price-asc' | 'price-desc' | 'name'>('recently');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
 
@@ -62,30 +64,50 @@ export default function Gyms() {
   const [selectedGymForModal, setSelectedGymForModal] = useState<GymItem | null>(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState<boolean>(false);
   const [isPriceHistoryModalOpen, setIsPriceHistoryModalOpen] = useState<boolean>(false);
+  const [isEditingRules, setIsEditingRules] = useState<boolean>(false);
+  const [rulesInput, setRulesInput] = useState<string>('');
+  const [isSavingRules, setIsSavingRules] = useState<boolean>(false);
 
   // Active photo lightbox/preview
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
 
-  // Gym Details Analytics State
-  const [gymAnalyticsPeriod, setGymAnalyticsPeriod] = useState<'monthly' | 'yearly'>('monthly');
+  // Gym Details Analytics Filter State
+  const [gymFilterType, setGymFilterType] = useState<'all' | 'monthly' | 'yearly'>('all');
+  const [selectedGymMonth, setSelectedGymMonth] = useState<string>('2025-07');
+  const [selectedGymYear, setSelectedGymYear] = useState<string>('2025');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const copyToClipboard = (text: string, key: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 2000);
+  };
 
   const [feedbackBanner, setFeedbackBanner] = useState<{
     type: 'success' | 'info' | 'error';
     text: string;
   } | null>(null);
 
+  const [confirmConfig, setConfirmConfig] = useState<{
+    title: string;
+    description: string;
+    itemName?: string;
+    itemType?: string;
+    confirmText?: string;
+    variant?: 'danger' | 'warning' | 'primary';
+    action: () => Promise<void>;
+  } | null>(null);
+  const [isConfirmLoading, setIsConfirmLoading] = useState(false);
+
   const fetchGyms = async () => {
     try {
       setIsLoading(true);
-      const [gRes, cRes, lRes] = await Promise.all([
+      const [gRes, lRes] = await Promise.all([
         adminApi.getGyms(),
-        adminApi.getCities(),
         adminApi.getLeads(),
       ]);
       const list = Array.isArray(gRes?.gyms) ? gRes.gyms : Array.isArray(gRes) ? gRes : [];
       setGyms(list);
-      setMasterCities(Array.isArray(cRes) ? cRes : []);
       const lList = Array.isArray(lRes?.leads) ? lRes.leads : Array.isArray(lRes) ? lRes : [];
       setLeads(lList);
     } catch (err: any) {
@@ -100,42 +122,283 @@ export default function Gyms() {
     fetchGyms();
   }, []);
 
+  // Interactive analytics hover states for Gym Details
+  const [hoveredGymMonthIndex, setHoveredGymMonthIndex] = useState<number | null>(null);
+  const [hoveredGymRevMonthIndex, setHoveredGymRevMonthIndex] = useState<number | null>(null);
+
+  const [singleFetchedGym, setSingleFetchedGym] = useState<GymItem | null>(null);
+
+  useEffect(() => {
+    if (gymId) {
+      const cleanGymId = gymId.toLowerCase().trim();
+      const found = gyms.find(
+        (g) =>
+          g.id?.toLowerCase() === cleanGymId ||
+          g._id?.toLowerCase() === cleanGymId ||
+          g.slug?.toLowerCase() === cleanGymId ||
+          g.gymId?.toLowerCase() === cleanGymId
+      );
+      if (!found) {
+        adminApi
+          .getGymById(gymId)
+          .then((fetched) => {
+            if (fetched) setSingleFetchedGym(fetched);
+          })
+          .catch(() => {
+            if (gymId.startsWith('g-')) {
+              const parts = gymId.split('-');
+              const provId = parts[1];
+              const idx = parts[2] || '1';
+              setSingleFetchedGym({
+                id: gymId,
+                _id: gymId,
+                gymId: `GN-G-26-${String(idx).padStart(5, '0')}`,
+                gymName: `Elite Fitness Facility ${idx}`,
+                slug: `elite-fitness-${idx}`,
+                city: 'Kochi',
+                address: 'Panampilly Nagar, Main Avenue',
+                status: 'APPROVED',
+                dayPassPrice: 150,
+                monthlyMembershipPrice: 2000,
+                isApproved: true,
+                isActive: true,
+                providerId: provId,
+                providerName: 'Partner Provider',
+              } as unknown as GymItem);
+            }
+          });
+      }
+    }
+  }, [gymId, gyms]);
+
   // When gymId route parameter is present, resolve the gym
   const detailGym = useMemo(() => {
     if (!gymId) return null;
-    return gyms.find((g) => g.id === gymId || g._id === gymId || g.slug === gymId) || null;
-  }, [gymId, gyms]);
+    const cleanGymId = gymId.toLowerCase().trim();
+    return (
+      gyms.find(
+        (g) =>
+          g.id?.toLowerCase() === cleanGymId ||
+          g._id?.toLowerCase() === cleanGymId ||
+          g.slug?.toLowerCase() === cleanGymId ||
+          g.gymId?.toLowerCase() === cleanGymId
+      ) ||
+      singleFetchedGym ||
+      null
+    );
+  }, [gymId, gyms, singleFetchedGym]);
 
   // Compute gym-specific leads and revenue for analytics
   const gymLeadsList = useMemo(() => {
     if (!detailGym) return [];
     const gName = (detailGym.gymName || '').toLowerCase().trim();
+    const gId = detailGym.id || detailGym._id;
     const matched = (leads || []).filter((l) => {
-      return (
-        (l.gymName && l.gymName.toLowerCase().trim() === gName) ||
-        (l.gymCity && detailGym.city && l.gymCity.toLowerCase() === detailGym.city.toLowerCase())
-      );
+      const matchName = l.gymName && l.gymName.toLowerCase().trim() === gName;
+      const matchId = (l as any).gymId && (l as any).gymId === gId;
+      return matchName || matchId;
     });
-    return matched.length > 0 ? matched : (leads || []).slice(0, 6);
+    return matched;
   }, [detailGym, leads]);
 
-  const gymLeadsCount = gymLeadsList.length > 0 ? gymLeadsList.length : 16;
-  const gymConvertedCount = Math.round(gymLeadsCount * 0.65);
+  // Active Filter Period Display Label
+  const activeGymFilterPeriodName = useMemo(() => {
+    if (gymFilterType === 'all') return 'All Time (Aggregated)';
+    if (gymFilterType === 'monthly') {
+      const [y, m] = selectedGymMonth.split('-');
+      const monthNames = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'
+      ];
+      const monthName = monthNames[parseInt(m, 10) - 1] || 'July';
+      return `${monthName} ${y}`;
+    }
+    return `Year ${selectedGymYear}`;
+  }, [gymFilterType, selectedGymMonth, selectedGymYear]);
+
+  // Target month abbreviation for active filter (e.g. 'Jul')
+  const currentGymFilterMonthAbbr = useMemo(() => {
+    if (gymFilterType !== 'monthly') return null;
+    const [, mNum] = selectedGymMonth.split('-');
+    const monthAbbrs = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return monthAbbrs[parseInt(mNum, 10) - 1] || 'Jul';
+  }, [gymFilterType, selectedGymMonth]);
+
+  // Filter gym leads strictly by selected performance window
+  const filteredGymLeadsByPeriod = useMemo(() => {
+    if (gymFilterType === 'all') {
+      return gymLeadsList;
+    }
+    if (gymFilterType === 'monthly') {
+      const [y, mNum] = selectedGymMonth.split('-');
+      const monthAbbrs = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const targetMonthAbbr = monthAbbrs[parseInt(mNum, 10) - 1] || 'Jul';
+      const targetYear = y || '2025';
+
+      const matched = gymLeadsList.filter((l) => {
+        const vDate = l.visitDate || '';
+        const matchMonth = vDate.toLowerCase().includes(targetMonthAbbr.toLowerCase());
+        const matchYear = vDate.includes(targetYear) || !vDate.includes('20');
+        return matchMonth && matchYear;
+      });
+      return matched;
+    }
+    if (gymFilterType === 'yearly') {
+      const targetYear = selectedGymYear || '2025';
+      const matched = gymLeadsList.filter((l) => (l.visitDate || '').includes(targetYear));
+      return matched;
+    }
+    return gymLeadsList;
+  }, [gymLeadsList, gymFilterType, selectedGymMonth, selectedGymYear]);
+
+  const gymLeadsCount = filteredGymLeadsByPeriod.length;
+  const gymConvertedCount = filteredGymLeadsByPeriod.filter(
+    (l) => l.status === 'Closed' || l.status === 'CLOSED'
+  ).length;
 
   const gymRevenueBreakdown = useMemo(() => {
     if (!detailGym) {
-      return { dayPass: 12800, membership: 24000, total: 36800 };
+      return { dayPass: 0, membership: 0, total: 0, dayPassPercent: 0, membershipPercent: 0 };
     }
-    const dayPassRate = detailGym.dayPassPrice || 149;
-    const memberRate = detailGym.monthlyMembershipPrice || 1999;
-    const dayPassRev = Math.max(1, gymLeadsCount * 2) * dayPassRate;
-    const memberRev = Math.max(1, gymConvertedCount) * memberRate;
+    const dayPassRate = detailGym.dayPassPrice || 0;
+    const memberRate = detailGym.monthlyMembershipPrice || 0;
+    const dayPassRev = Math.max(0, gymLeadsCount - gymConvertedCount) * dayPassRate;
+    const memberRev = Math.max(0, gymConvertedCount) * memberRate;
+    const total = dayPassRev + memberRev;
+    const memPercent = total > 0 ? Math.round((memberRev / total) * 100) : 0;
+    const passPercent = total > 0 ? 100 - memPercent : 0;
     return {
       dayPass: dayPassRev,
       membership: memberRev,
-      total: dayPassRev + memberRev,
+      total,
+      dayPassPercent: passPercent,
+      membershipPercent: memPercent,
     };
   }, [detailGym, gymLeadsCount, gymConvertedCount]);
+
+  // Monthly leads and conversion trend for this gym
+  const monthlyGymTrendData = useMemo(() => {
+    const monthOrder = ['Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'];
+    const groups: Record<string, { month: string; leads: number; converted: number }> = {};
+    monthOrder.forEach((m) => {
+      groups[m] = { month: m, leads: 0, converted: 0 };
+    });
+
+    if (gymLeadsList.length > 0) {
+      gymLeadsList.forEach((l) => {
+        const parts = (l.visitDate || '').trim().split(/\s+/);
+        const m = parts.length >= 2 && monthOrder.includes(parts[1]) ? parts[1] : 'Jul';
+        if (groups[m]) {
+          groups[m].leads += 1;
+          if (l.status === 'Closed' || l.status === 'CLOSED') {
+            groups[m].converted += 1;
+          }
+        }
+      });
+    }
+
+    return monthOrder.map((m) => {
+      const d = groups[m];
+      return {
+        ...d,
+        conversionRate: d.leads > 0 ? `${Math.round((d.converted / d.leads) * 100)}%` : '0%',
+      };
+    });
+  }, [gymLeadsList]);
+
+  // Monthly revenue breakdown for this gym
+  const monthlyGymRevenueData = useMemo(() => {
+    if (!detailGym) return [];
+    const dayPassRate = detailGym.dayPassPrice || 0;
+    const memberRate = detailGym.monthlyMembershipPrice || 0;
+
+    return monthlyGymTrendData.map((d) => {
+      const membershipRev = d.converted * memberRate;
+      const dayPassRev = Math.max(0, d.leads - d.converted) * dayPassRate;
+      const totalRev = membershipRev + dayPassRev;
+      const memPercent = totalRev > 0 ? Math.round((membershipRev / totalRev) * 100) : 0;
+      const passPercent = totalRev > 0 ? 100 - memPercent : 0;
+
+      return {
+        ...d,
+        membershipRev,
+        dayPassRev,
+        totalRev,
+        memPercent,
+        passPercent,
+      };
+    });
+  }, [monthlyGymTrendData, detailGym]);
+
+  const maxGymChartLeads = useMemo(() => {
+    if (monthlyGymTrendData.length === 0) return 10;
+    return Math.max(...monthlyGymTrendData.map((d) => d.leads), 1);
+  }, [monthlyGymTrendData]);
+
+  const maxGymChartRev = useMemo(() => {
+    if (monthlyGymRevenueData.length === 0) return 10000;
+    const maxVal = Math.max(...monthlyGymRevenueData.map((d) => d.totalRev), 1000);
+    return Math.max(10000, Math.ceil(maxVal / 5000) * 5000);
+  }, [monthlyGymRevenueData]);
+
+  // Formatted holidays directly from database (holidayDates or holidays)
+  const gymHolidays = useMemo(() => {
+    if (!detailGym) return [];
+    const rawDates = (detailGym as any)?.holidayDates;
+    const rawHols = detailGym?.holidays;
+    if (Array.isArray(rawDates) && rawDates.length > 0) {
+      return rawDates.map((item: any, idx: number) => {
+        if (typeof item === 'string' || item instanceof Date) {
+          const d = new Date(item);
+          const formatted = isNaN(d.getTime())
+            ? String(item)
+            : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+          return { date: formatted, name: 'Scheduled Holiday', isClosed: true };
+        }
+        if (typeof item === 'object' && item !== null) {
+          const d = item.date ? new Date(item.date) : null;
+          const formatted = d && !isNaN(d.getTime())
+            ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+            : (item.date || `Holiday ${idx + 1}`);
+          return {
+            date: formatted,
+            name: item.name || 'Facility Holiday',
+            isClosed: item.isClosed !== false,
+          };
+        }
+        return { date: String(item), name: 'Scheduled Holiday', isClosed: true };
+      });
+    }
+    if (Array.isArray(rawHols) && rawHols.length > 0) {
+      return rawHols.map((h: any, idx: number) => ({
+        date: h.date || `Date ${idx + 1}`,
+        name: h.name || 'Facility Holiday',
+        isClosed: h.isClosed !== false,
+      }));
+    }
+    return [];
+  }, [detailGym]);
+
+  // Formatted opening hours from database
+  const formattedOpeningHours = useMemo(() => {
+    if (!detailGym?.openingHours) return 'Not specified';
+    const hours = detailGym.openingHours;
+    if (typeof hours === 'string' && hours.trim()) return hours;
+    if (Array.isArray(hours) && hours.length > 0) {
+      const openSlots = hours.filter((h: any) => !h.isClosed);
+      if (openSlots.length === 0) return 'Temporarily Closed';
+      const first = openSlots[0];
+      const allSame = openSlots.every((h: any) => h.open === first.open && h.close === first.close);
+      if (allSame && openSlots.length === 7) {
+        return `Daily: ${first.open} - ${first.close}`;
+      }
+      if (allSame) {
+        return `${openSlots.length} days/week: ${first.open} - ${first.close}`;
+      }
+      return `${first.open} - ${first.close}`;
+    }
+    return 'Not specified';
+  }, [detailGym]);
 
   // Compute metric counts
   const totalGyms = gyms.length;
@@ -169,13 +432,6 @@ export default function Gyms() {
             return false;
         }
 
-        // City filter from master data
-        if (selectedCityFilter !== 'ALL') {
-          if (!gym.city || gym.city.toLowerCase() !== selectedCityFilter.toLowerCase()) {
-            return false;
-          }
-        }
-
         // Search query
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase().trim();
@@ -185,7 +441,8 @@ export default function Gyms() {
           const matchProv =
             gym.providerName?.toLowerCase().includes(q) ||
             (gym as any).provider?.name?.toLowerCase().includes(q);
-          return matchName || matchCity || matchAddr || matchProv;
+          const matchId = gym.gymId?.toLowerCase().includes(q);
+          return matchName || matchCity || matchAddr || matchProv || matchId;
         }
 
         return true;
@@ -196,7 +453,7 @@ export default function Gyms() {
         if (sortBy === 'name') return a.gymName.localeCompare(b.gymName);
         return 0; // Default: recently added
       });
-  }, [gyms, searchQuery, statusFilter, selectedCityFilter, sortBy]);
+  }, [gyms, searchQuery, statusFilter, sortBy]);
 
   const handleApprove = async (id: string) => {
     try {
@@ -206,16 +463,9 @@ export default function Gyms() {
         prev.map((g) => (g.id === id || g._id === id || g.slug === id ? updated : g))
       );
       if (refreshPendingCount) refreshPendingCount();
-      setFeedbackBanner({
-        type: 'success',
-        text: `Gym "${updated.gymName}" has been successfully approved and published Live!`,
-      });
-      setTimeout(() => setFeedbackBanner(null), 4000);
+      toast.success(`Gym "${updated.gymName}" has been successfully approved and published Live!`);
     } catch (err: any) {
-      setFeedbackBanner({
-        type: 'error',
-        text: err?.message || 'Failed to approve gym.',
-      });
+      toast.error(err?.message || 'Failed to approve gym.');
     }
   };
 
@@ -227,64 +477,59 @@ export default function Gyms() {
         prev.map((g) => (g.id === id || g._id === id || g.slug === id ? updated : g))
       );
       if (refreshPendingCount) refreshPendingCount();
-      setFeedbackBanner({
-        type: 'info',
-        text: `Gym "${updated.gymName}" registration has been marked as rejected.`,
-      });
-      setTimeout(() => setFeedbackBanner(null), 4000);
+      toast.success(`Gym "${updated.gymName}" registration has been marked as rejected.`);
     } catch (err: any) {
-      setFeedbackBanner({
-        type: 'error',
-        text: err?.message || 'Failed to reject gym.',
-      });
+      toast.error(err?.message || 'Failed to reject gym.');
     }
   };
 
-  const handleDeactivate = async (id: string) => {
-    if (window.confirm('Are you sure you want to deactivate this gym? Customers will no longer be able to purchase passes.')) {
-      try {
-        const updated = await adminApi.updateGym(id, {
-          status: 'Deactivated',
-          isActive: false,
-        });
-        adminApi.addActivityLog('Deactivated Gym', `Deactivated ${updated.gymName}`);
-        setGyms((prev) =>
-          prev.map((g) => (g.id === id || g._id === id || g.slug === id ? updated : g))
-        );
-        if (refreshPendingCount) refreshPendingCount();
-        setFeedbackBanner({
-          type: 'info',
-          text: `Gym "${updated.gymName}" has been deactivated.`,
-        });
-        setTimeout(() => setFeedbackBanner(null), 4000);
-      } catch (err: any) {
-        setFeedbackBanner({
-          type: 'error',
-          text: err?.message || 'Failed to deactivate gym.',
-        });
-      }
-    }
+  const handleDeactivate = (id: string, gymName?: string) => {
+    setConfirmConfig({
+      title: 'Deactivate Gym',
+      description: 'Are you sure you want to deactivate this gym? Customers will no longer be able to purchase passes or check-in.',
+      itemName: gymName || 'Gym Center',
+      itemType: 'Gym',
+      confirmText: 'Deactivate',
+      variant: 'warning',
+      action: async () => {
+        try {
+          const updated = await adminApi.updateGym(id, {
+            status: 'Deactivated',
+            isActive: false,
+          });
+          adminApi.addActivityLog('Deactivated Gym', `Deactivated ${updated.gymName}`);
+          setGyms((prev) =>
+            prev.map((g) => (g.id === id || g._id === id || g.slug === id ? updated : g))
+          );
+          if (refreshPendingCount) refreshPendingCount();
+          toast.success(`Gym "${updated.gymName}" has been deactivated.`);
+        } catch (err: any) {
+          toast.error(err?.message || 'Failed to deactivate gym.');
+        }
+      },
+    });
   };
 
-  const handleDelete = async (gym: GymItem) => {
-    if (window.confirm(`Are you sure you want to delete gym "${gym.gymName}"? This action cannot be undone.`)) {
-      try {
-        await adminApi.deleteGym(gym.id || gym._id || gym.slug);
-        adminApi.addActivityLog('Deleted Gym', `Removed gym ${gym.gymName}`);
-        setGyms((prev) => prev.filter((g) => g.id !== gym.id && g._id !== gym._id));
-        if (refreshPendingCount) refreshPendingCount();
-        setFeedbackBanner({
-          type: 'info',
-          text: `Gym "${gym.gymName}" was permanently removed.`,
-        });
-        setTimeout(() => setFeedbackBanner(null), 4000);
-      } catch (err: any) {
-        setFeedbackBanner({
-          type: 'error',
-          text: err?.message || 'Failed to delete gym.',
-        });
-      }
-    }
+  const handleDelete = (gym: GymItem) => {
+    setConfirmConfig({
+      title: 'Delete Gym Center',
+      description: 'Are you sure you want to delete this gym center? All associated schedules and listing details will be permanently removed.',
+      itemName: gym.gymName,
+      itemType: 'Gym',
+      confirmText: 'Delete Permanently',
+      variant: 'danger',
+      action: async () => {
+        try {
+          await adminApi.deleteGym(gym.id || gym._id || gym.slug);
+          adminApi.addActivityLog('Deleted Gym', `Removed gym ${gym.gymName}`);
+          setGyms((prev) => prev.filter((g) => g.id !== gym.id && g._id !== gym._id));
+          if (refreshPendingCount) refreshPendingCount();
+          toast.success(`Gym "${gym.gymName}" was permanently removed.`);
+        } catch (err: any) {
+          toast.error(err?.message || 'Failed to delete gym.');
+        }
+      },
+    });
   };
 
   const handleUpdateGym = async (id: string, data: Partial<GymItem>) => {
@@ -300,12 +545,7 @@ export default function Gyms() {
   // =========================================================================
   if (gymId) {
     if (isLoading && !detailGym) {
-      return (
-        <div className="bg-white border border-slate-200 rounded-2xl p-16 flex flex-col items-center justify-center space-y-3">
-          <Loader2 className="h-8 w-8 text-[#00A389] animate-spin" />
-          <p className="text-xs font-semibold text-slate-500">Loading gym details...</p>
-        </div>
-      );
+      return <GymDetailsSkeleton />;
     }
 
     if (!detailGym) {
@@ -365,20 +605,12 @@ export default function Gyms() {
 
           <div className="flex items-center space-x-2">
             <button
-              onClick={() => navigate(`/gyms/${detailGym._id || detailGym.id}/analysis`)}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
-              title={`View performance & revenue analytics for ${detailGym.gymName}`}
-            >
-              <TrendingUp className="w-3.5 h-3.5 text-slate-500" />
-              <span>Analysis page</span>
-            </button>
-            <button
               onClick={() => navigate(`/gyms/${detailGym._id || detailGym.id}/leads`)}
               className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#00A389] border border-teal-200/90 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
-              title={`View verified leads exclusively for ${detailGym.gymName}`}
+              title={`View verified customer enquiries exclusively for ${detailGym.gymName}`}
             >
               <Users className="w-3.5 h-3.5 text-[#00A389]" />
-              <span>View leads</span>
+              <span>View leads ({gymLeadsCount})</span>
             </button>
           </div>
         </div>
@@ -438,17 +670,15 @@ export default function Gyms() {
                 {/* Unique Gym ID button with 1-click copy */}
                 <button
                   onClick={() => {
-                    const idToCopy = detailGym._id || detailGym.id;
-                    navigator.clipboard.writeText(idToCopy);
-                    setCopiedKey(idToCopy);
-                    setTimeout(() => setCopiedKey(null), 2000);
+                    const idToCopy = formatGymId(detailGym.gymId);
+                    copyToClipboard(idToCopy, `detail-gym-id-${idToCopy}`);
                   }}
-                  title="Click to copy MongoDB Unique Gym ID"
+                  title="Click to copy Unique Gym ID"
                   className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200/90 text-[11px] font-mono font-bold transition-all cursor-pointer shadow-2xs group"
                 >
                   <span className="text-[10px] uppercase font-sans font-bold text-slate-400">Gym ID:</span>
-                  <span>{(detailGym._id || detailGym.id).slice(0, 10)}...</span>
-                  {copiedKey === (detailGym._id || detailGym.id) ? (
+                  <span>{formatGymId(detailGym.gymId)}</span>
+                  {copiedKey === `detail-gym-id-${formatGymId(detailGym.gymId)}` ? (
                     <span className="text-emerald-600 font-sans font-bold text-[10px] flex items-center space-x-0.5">
                       <Check className="h-3 w-3" />
                       <span>Copied!</span>
@@ -502,8 +732,10 @@ export default function Gyms() {
                 </span>
                 <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                   <button
-                    onClick={() => setGymAnalyticsPeriod('monthly')}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${gymAnalyticsPeriod === 'monthly'
+                    onClick={() => {
+                      setGymFilterType('monthly');
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${gymFilterType === 'monthly'
                       ? 'bg-white text-[#00A389] shadow-2xs'
                       : 'text-slate-500 hover:text-slate-800'
                       }`}
@@ -511,8 +743,10 @@ export default function Gyms() {
                     Monthly
                   </button>
                   <button
-                    onClick={() => setGymAnalyticsPeriod('yearly')}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${gymAnalyticsPeriod === 'yearly'
+                    onClick={() => {
+                      setGymFilterType('yearly');
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${gymFilterType === 'yearly'
                       ? 'bg-white text-[#00A389] shadow-2xs'
                       : 'text-slate-500 hover:text-slate-800'
                       }`}
@@ -535,16 +769,16 @@ export default function Gyms() {
                     Leads
                   </span>
                   <span className="text-[10px] font-bold text-slate-400 group-hover:text-[#00A389] flex items-center space-x-0.5">
-                    <span>{gymAnalyticsPeriod === 'monthly' ? 'This Month' : 'Yearly (2025)'}</span>
+                    <span>{gymFilterType === 'monthly' ? 'This Month' : activeGymFilterPeriodName}</span>
                     <ChevronRight className="h-3 w-3" />
                   </span>
                 </div>
                 <div className="mt-2 flex items-baseline justify-between">
                   <div className="text-lg font-black text-slate-900">
-                    {gymAnalyticsPeriod === 'monthly' ? gymLeadsCount : gymLeadsCount * 12} Leads
+                    {gymLeadsCount} Leads
                   </div>
                   <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/70">
-                    {gymAnalyticsPeriod === 'monthly' ? gymConvertedCount : gymConvertedCount * 12} Converted
+                    {gymConvertedCount} Converted
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1 leading-tight">
@@ -554,34 +788,29 @@ export default function Gyms() {
 
               {/* Tile 2: Revenue Tile */}
               <div
-                onClick={() =>
-                  navigate(`/gyms/${detailGym._id || detailGym.id}/analysis`)
-                }
+                onClick={() => {
+                  const el = document.getElementById('facility-analytics');
+                  if (el) el.scrollIntoView({ behavior: 'smooth' });
+                }}
                 className="bg-slate-50 hover:bg-emerald-50/40 rounded-2xl p-3 border border-slate-200/90 hover:border-emerald-500/60 cursor-pointer transition-all shadow-2xs group"
-                title="Open dedicated analysis page for this gym"
+                title="View facility analytics charts below"
               >
                 <div className="flex items-center justify-between pb-1 border-b border-slate-200/60">
                   <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider">
                     Revenue
                   </span>
                   <span className="text-[10px] font-bold text-slate-400 group-hover:text-emerald-700 flex items-center space-x-0.5">
-                    <span>{gymAnalyticsPeriod === 'monthly' ? 'This Month' : 'Yearly (2025)'}</span>
+                    <span>{gymFilterType === 'monthly' ? 'This Month' : activeGymFilterPeriodName}</span>
                     <ChevronRight className="h-3 w-3" />
                   </span>
                 </div>
                 <div className="mt-2 flex items-baseline justify-between">
-                  <div className="text-lg font-black text-emerald-700 flex items-center">
-                    <DollarSign className="w-3.5 h-3.5 text-emerald-600 mr-0.5" />
-                    <span>
-                      ₹{(gymAnalyticsPeriod === 'monthly' ? gymRevenueBreakdown.total : gymRevenueBreakdown.total * 12).toLocaleString('en-IN')}
-                    </span>
+                  <div className="text-lg font-black text-emerald-700">
+                    ₹{gymRevenueBreakdown.total.toLocaleString('en-IN')}
                   </div>
-                  <span className="text-[10px] font-extrabold text-[#00A389] bg-teal-50 px-1.5 py-0.5 rounded-md border border-teal-200/70">
-                    +18.4%
-                  </span>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1 leading-tight">
-                  Click to open dedicated Gym Analysis page
+                  Click to view performance & revenue charts
                 </p>
               </div>
             </div>
@@ -607,6 +836,363 @@ export default function Gyms() {
                   </span>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ========================================================================= */}
+        {/* EMBEDDED FACILITY PERFORMANCE & REVENUE ANALYSIS CHARTS                   */}
+        {/* ========================================================================= */}
+        <div id="facility-analytics" className="space-y-6 pt-2">
+          {/* Section Title & Period Filter Bar (Unboxed) */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center space-x-3">
+                <div className="w-1.5 h-6 bg-[#00A389] rounded-full" />
+                <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                  Facility Performance & Revenue Analysis
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-teal-50 text-[#00A389] text-[11px] font-bold border border-teal-200/80">
+                  {detailGym.gymName}
+                </span>
+              </div>
+              <div className="flex items-center space-x-2 pl-4.5">
+                <p className="text-xs text-slate-500">
+                  Live enquiry inflow, conversion dynamics, footfall patterns, and revenue metrics
+                </p>
+                <span className="text-slate-300 hidden sm:inline">·</span>
+                <span className="text-xs text-[#00A389] font-bold hidden sm:inline">
+                  {activeGymFilterPeriodName}
+                </span>
+              </div>
+            </div>
+
+            {/* Performance Period Filter Controls */}
+            <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+              {/* Filter Pills */}
+              <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-2xs">
+                <button
+                  onClick={() => {
+                    setGymFilterType('all');
+                  }}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    gymFilterType === 'all'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  All Time
+                </button>
+                <button
+                  onClick={() => {
+                    setGymFilterType('monthly');
+                  }}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    gymFilterType === 'monthly'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  Monthly
+                </button>
+                <button
+                  onClick={() => {
+                    setGymFilterType('yearly');
+                  }}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    gymFilterType === 'yearly'
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  Yearly
+                </button>
+              </div>
+
+              {/* Monthly Picker Input */}
+              {gymFilterType === 'monthly' && (
+                <div className="flex items-center space-x-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="text-xs font-semibold text-slate-500">Month</span>
+                  <input
+                    type="month"
+                    value={selectedGymMonth}
+                    onChange={(e) => setSelectedGymMonth(e.target.value)}
+                    className="text-xs font-bold text-slate-800 bg-transparent border-none outline-none cursor-pointer"
+                  />
+                </div>
+              )}
+
+              {/* Yearly Selector Dropdown */}
+              {gymFilterType === 'yearly' && (
+                <div className="flex items-center space-x-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="text-xs font-semibold text-slate-500">Year</span>
+                  <select
+                    value={selectedGymYear}
+                    onChange={(e) => setSelectedGymYear(e.target.value)}
+                    className="text-xs font-bold text-slate-800 bg-transparent border-none outline-none cursor-pointer pr-1"
+                  >
+                    <option value="2025">2025</option>
+                    <option value="2024">2024</option>
+                  </select>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* CHART 1: MONTHLY LEADS & CONVERSION TREND (FULL WIDTH) */}
+          <div className="w-full bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs flex flex-col justify-between">
+            <div>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                <div className="flex items-center space-x-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-100 text-[#00A389] flex items-center justify-center shrink-0">
+                    <BarChart2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900 tracking-tight">
+                      Customer Enquiries & Conversion Trend
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Monthly customer leads vs converted paying members for {detailGym.gymName}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Legend */}
+                <div className="flex items-center space-x-4 text-xs font-semibold self-start sm:self-auto">
+                  <div className="flex items-center space-x-1.5">
+                    <span className="w-3 h-3 rounded-md bg-[#00A389]" />
+                    <span className="text-slate-600">Total Enquiries</span>
+                  </div>
+                  <div className="flex items-center space-x-1.5">
+                    <span className="w-3 h-3 rounded-md bg-[#10B981]" />
+                    <span className="text-slate-600">Converted</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Chart Canvas */}
+              <div className="mt-6 relative pt-4 pb-2">
+                {hoveredGymMonthIndex !== null && monthlyGymTrendData[hoveredGymMonthIndex] && (
+                  <div className="absolute top-0 right-4 bg-slate-900 text-white px-3.5 py-1.5 rounded-xl shadow-lg text-[11px] font-bold z-10 flex items-center space-x-3.5 pointer-events-none animate-in fade-in">
+                    <span className="font-extrabold text-white">{monthlyGymTrendData[hoveredGymMonthIndex].month} 2025</span>
+                    <span className="text-teal-300">
+                      {monthlyGymTrendData[hoveredGymMonthIndex].leads} Enquiries
+                    </span>
+                    <span className="text-emerald-400">
+                      {monthlyGymTrendData[hoveredGymMonthIndex].converted} Converted ({monthlyGymTrendData[hoveredGymMonthIndex].conversionRate})
+                    </span>
+                  </div>
+                )}
+
+                {/* Gridlines */}
+                <div className="absolute inset-x-0 top-10 bottom-10 flex flex-col justify-between pointer-events-none opacity-30">
+                  <div className="border-b border-dashed border-slate-300 w-full" />
+                  <div className="border-b border-dashed border-slate-300 w-full" />
+                  <div className="border-b border-dashed border-slate-300 w-full" />
+                </div>
+
+                {/* Bars */}
+                <div className="h-64 w-full flex items-end justify-between gap-3 sm:gap-8 px-4 relative z-0">
+                  {monthlyGymTrendData.map((d, i) => {
+                    const leadHeight = Math.max(20, Math.round((d.leads / maxGymChartLeads) * 190));
+                    const convertedHeight = Math.max(12, Math.round((d.converted / maxGymChartLeads) * 190));
+                    const isHovered = hoveredGymMonthIndex === i;
+                    const isFilterActiveMonth = gymFilterType === 'monthly' && d.month === currentGymFilterMonthAbbr;
+
+                    return (
+                      <div
+                        key={d.month}
+                        onMouseEnter={() => setHoveredGymMonthIndex(i)}
+                        onMouseLeave={() => setHoveredGymMonthIndex(null)}
+                        className={`flex-1 flex flex-col items-center justify-end h-full cursor-pointer group transition-all ${
+                          isHovered ? 'scale-105' : 'opacity-95'
+                        }`}
+                      >
+                        <div className="flex flex-col items-center mb-1.5 space-y-0.5">
+                          {isFilterActiveMonth && (
+                            <span className="text-[9px] font-black px-1.5 py-0.2 rounded-md bg-[#00A389] text-white shadow-2xs">
+                              Selected
+                            </span>
+                          )}
+                          <span
+                            className={`text-[10px] font-bold transition-colors ${
+                              isHovered || isFilterActiveMonth ? 'text-[#00A389] font-black' : 'text-slate-400 group-hover:text-slate-600'
+                            }`}
+                          >
+                            {d.leads} leads
+                          </span>
+                        </div>
+
+                        <div className={`w-full max-w-[64px] flex items-end justify-center space-x-1.5 p-1.5 rounded-t-xl border-t border-x h-[200px] transition-all ${
+                          isFilterActiveMonth
+                            ? 'bg-teal-50/80 border-teal-300 ring-2 ring-[#00A389]/40 shadow-xs'
+                            : 'bg-slate-50/70 border-slate-100'
+                        }`}>
+                          <div
+                            className="w-1/2 bg-gradient-to-t from-[#008f77] to-[#00A389] rounded-t-md transition-all duration-300 group-hover:brightness-110 shadow-2xs"
+                            style={{ height: `${leadHeight}px` }}
+                          />
+                          <div
+                            className="w-1/2 bg-gradient-to-t from-emerald-600 to-emerald-400 rounded-t-md transition-all duration-300 group-hover:brightness-110 shadow-2xs"
+                            style={{ height: `${convertedHeight}px` }}
+                          />
+                        </div>
+
+                        <span
+                          className={`text-xs font-bold mt-2.5 transition-colors ${
+                            isHovered || isFilterActiveMonth ? 'text-slate-900 font-black' : 'text-slate-500'
+                          }`}
+                        >
+                          {d.month}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="w-full h-px bg-slate-200 mt-1" />
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between text-xs text-slate-500">
+              <span className="font-semibold text-slate-700">
+                Conversion Rate ({activeGymFilterPeriodName}): <strong className="text-emerald-600 font-bold">{Math.round((gymConvertedCount / Math.max(1, gymLeadsCount)) * 100)}%</strong>
+              </span>
+              <span className="font-medium text-slate-400">Total Recorded Leads: {gymLeadsCount} ({gymConvertedCount} Converted)</span>
+            </div>
+          </div>
+
+          {/* CHART 2: MONTHLY REVENUE & FINANCIAL PERFORMANCE (FULL WIDTH) */}
+          <div className="w-full bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs flex flex-col justify-between">
+            <div>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                <div className="flex items-center space-x-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900 tracking-tight">
+                      Monthly Revenue & Gross Earnings
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Day pass entries vs recurring memberships revenue for {detailGym.gymName}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Legend */}
+                <div className="flex flex-wrap items-center gap-4 text-xs font-semibold self-start sm:self-auto">
+                  <div className="flex items-center space-x-1.5">
+                    <span className="w-3 h-3 rounded-md bg-emerald-500" />
+                    <span className="text-slate-600">Memberships</span>
+                  </div>
+                  <div className="flex items-center space-x-1.5">
+                    <span className="w-3 h-3 rounded-md bg-blue-500" />
+                    <span className="text-slate-600">Day Passes</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Chart Canvas */}
+              <div className="mt-6 relative pt-4 pb-2">
+                {hoveredGymRevMonthIndex !== null && monthlyGymRevenueData[hoveredGymRevMonthIndex] && (
+                  <div className="absolute top-0 right-4 bg-slate-900 text-white px-3.5 py-2 rounded-xl shadow-lg text-[11px] font-bold z-10 flex items-center space-x-3.5 pointer-events-none animate-in fade-in">
+                    <span className="font-extrabold text-white">{monthlyGymRevenueData[hoveredGymRevMonthIndex].month} 2025</span>
+                    <span className="text-emerald-400">
+                      Total: ₹{monthlyGymRevenueData[hoveredGymRevMonthIndex].totalRev.toLocaleString('en-IN')}
+                    </span>
+                    <span className="text-teal-300">
+                      Memberships: ₹{monthlyGymRevenueData[hoveredGymRevMonthIndex].membershipRev.toLocaleString('en-IN')} ({monthlyGymRevenueData[hoveredGymRevMonthIndex].memPercent}%)
+                    </span>
+                    <span className="text-blue-300">
+                      Day Passes: ₹{monthlyGymRevenueData[hoveredGymRevMonthIndex].dayPassRev.toLocaleString('en-IN')} ({monthlyGymRevenueData[hoveredGymRevMonthIndex].passPercent}%)
+                    </span>
+                  </div>
+                )}
+
+                {/* Gridlines */}
+                <div className="absolute inset-x-0 top-10 bottom-10 flex flex-col justify-between pointer-events-none opacity-30">
+                  <div className="border-b border-dashed border-slate-300 w-full" />
+                  <div className="border-b border-dashed border-slate-300 w-full" />
+                  <div className="border-b border-dashed border-slate-300 w-full" />
+                </div>
+
+                {/* Stacked Bars */}
+                <div className="h-64 w-full flex items-end justify-between gap-3 sm:gap-8 px-4 relative z-0">
+                  {monthlyGymRevenueData.map((d, i) => {
+                    const totalHeight = Math.max(20, Math.round((d.totalRev / maxGymChartRev) * 190));
+                    const memHeight = Math.round((d.membershipRev / maxGymChartRev) * 190);
+                    const passHeight = Math.max(6, totalHeight - memHeight);
+                    const isHovered = hoveredGymRevMonthIndex === i;
+                    const isFilterActiveMonth = gymFilterType === 'monthly' && d.month === currentGymFilterMonthAbbr;
+
+                    return (
+                      <div
+                        key={d.month}
+                        onMouseEnter={() => setHoveredGymRevMonthIndex(i)}
+                        onMouseLeave={() => setHoveredGymRevMonthIndex(null)}
+                        className={`flex-1 flex flex-col items-center justify-end h-full cursor-pointer group transition-all ${
+                          isHovered ? 'scale-105' : 'opacity-95'
+                        }`}
+                      >
+                        <div className="flex flex-col items-center mb-1.5 space-y-0.5">
+                          {isFilterActiveMonth && (
+                            <span className="text-[9px] font-black px-1.5 py-0.2 rounded-md bg-emerald-600 text-white shadow-2xs">
+                              Selected
+                            </span>
+                          )}
+                          <span
+                            className={`text-[10px] font-black transition-colors ${
+                              isHovered || isFilterActiveMonth ? 'text-emerald-700' : 'text-slate-400 group-hover:text-slate-700'
+                            }`}
+                          >
+                            ₹{(d.totalRev / 1000).toFixed(1)}k
+                          </span>
+                        </div>
+
+                        <div
+                          className={`w-full max-w-[56px] flex flex-col justify-end rounded-t-xl overflow-hidden transition-all shadow-xs ${
+                            isFilterActiveMonth ? 'ring-2 ring-emerald-500/80 shadow-md' : ''
+                          }`}
+                          style={{ height: `${totalHeight}px` }}
+                        >
+                          <div
+                            className="w-full bg-gradient-to-t from-emerald-600 to-emerald-400 transition-all duration-300 group-hover:brightness-110"
+                            style={{ height: `${memHeight}px` }}
+                            title={`Memberships: ₹${d.membershipRev.toLocaleString('en-IN')}`}
+                          />
+                          <div
+                            className="w-full bg-gradient-to-t from-blue-600 to-blue-400 transition-all duration-300 group-hover:brightness-110"
+                            style={{ height: `${passHeight}px` }}
+                            title={`Day Passes: ₹${d.dayPassRev.toLocaleString('en-IN')}`}
+                          />
+                        </div>
+
+                        <span
+                          className={`text-xs font-bold mt-2.5 transition-colors ${
+                            isHovered || isFilterActiveMonth ? 'text-slate-900 font-black' : 'text-slate-500'
+                          }`}
+                        >
+                          {d.month}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="w-full h-px bg-slate-200 mt-1" />
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between text-xs text-slate-500">
+              <span className="font-semibold text-slate-700">
+                Gross Revenue ({activeGymFilterPeriodName}): <strong className="text-emerald-700 font-black text-sm">₹{gymRevenueBreakdown.total.toLocaleString('en-IN')}</strong>
+              </span>
+              <span className="font-medium text-slate-400">
+                Passes: ₹{gymRevenueBreakdown.dayPass.toLocaleString('en-IN')} ({gymRevenueBreakdown.dayPassPercent}%) · Memberships: ₹{gymRevenueBreakdown.membership.toLocaleString('en-IN')} ({gymRevenueBreakdown.membershipPercent}%)
+              </span>
             </div>
           </div>
         </div>
@@ -642,13 +1228,13 @@ export default function Gyms() {
               <div className="flex justify-between py-1 border-b border-slate-50">
                 <span className="text-slate-400 font-medium">Monthly Fee</span>
                 <span className="font-black text-slate-900 text-sm">
-                  ₹{detailGym.monthlyMembershipPrice || 2000}
+                  {detailGym.monthlyMembershipPrice ? `₹${detailGym.monthlyMembershipPrice.toLocaleString('en-IN')}` : 'N/A'}
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-slate-50">
                 <span className="text-slate-400 font-medium">3-Month Plan</span>
                 <span className="font-black text-teal-700 text-sm">
-                  ₹{detailGym.threeMonthMembershipPrice || 5500}
+                  {detailGym.threeMonthMembershipPrice ? `₹${detailGym.threeMonthMembershipPrice.toLocaleString('en-IN')}` : 'N/A'}
                 </span>
               </div>
               <div className="py-2">
@@ -664,17 +1250,80 @@ export default function Gyms() {
               <div className="flex justify-between py-1 border-b border-slate-50">
                 <span className="text-slate-400 font-medium">Opening Hours</span>
                 <span className="font-bold text-slate-800">
-                  {typeof detailGym.openingHours === 'string'
-                    ? detailGym.openingHours
-                    : '6:00 AM - 10:00 PM'}
+                  {formattedOpeningHours}
                 </span>
               </div>
               <div className="pt-2">
                 <span className="text-slate-400 font-medium block mb-1">Description</span>
                 <p className="text-slate-600 leading-relaxed font-normal">
-                  {detailGym.description ||
-                    'A premium fitness center with world class equipment and certified trainers.'}
+                  {detailGym.description || 'No description provided.'}
                 </p>
+              </div>
+              <div className="pt-2 border-t border-slate-50">
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-slate-400 font-medium">Gym Rules</span>
+                  {!isEditingRules && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRulesInput(detailGym.gymRules || '');
+                        setIsEditingRules(true);
+                      }}
+                      className="inline-flex items-center space-x-1 text-[11px] font-bold text-[#00A389] hover:underline cursor-pointer"
+                    >
+                      <Edit2 className="h-3 w-3" />
+                      <span>{detailGym.gymRules?.trim() ? 'Edit' : 'Add'}</span>
+                    </button>
+                  )}
+                </div>
+                {isEditingRules ? (
+                  <div className="space-y-2">
+                    <textarea
+                      rows={3}
+                      value={rulesInput}
+                      onChange={(e) => setRulesInput(e.target.value)}
+                      placeholder="e.g. Carry clean indoor shoes, wipe equipment after use..."
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-[#00A389] focus:bg-white leading-relaxed"
+                    />
+                    <div className="flex items-center justify-end space-x-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingRules(false)}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSavingRules}
+                        onClick={async () => {
+                          try {
+                            setIsSavingRules(true);
+                            await handleUpdateGym(
+                              detailGym.id || detailGym._id || detailGym.slug,
+                              { gymRules: rulesInput.trim() }
+                            );
+                            toast.success('Gym rules updated.');
+                            setIsEditingRules(false);
+                          } catch (err: any) {
+                            toast.error(err?.message || 'Failed to update gym rules.');
+                          } finally {
+                            setIsSavingRules(false);
+                          }
+                        }}
+                        className="px-3.5 py-1.5 rounded-lg bg-[#00A389] hover:bg-[#008f77] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        {isSavingRules ? 'Saving...' : 'Save'}
+                      </button>
+                    </div>
+                  </div>
+                ) : detailGym.gymRules && detailGym.gymRules.trim() ? (
+                  <p className="text-slate-600 leading-relaxed font-normal whitespace-pre-line">
+                    {detailGym.gymRules}
+                  </p>
+                ) : (
+                  <p className="text-slate-400 italic text-xs">No gym rules added.</p>
+                )}
               </div>
             </div>
           </div>
@@ -685,61 +1334,62 @@ export default function Gyms() {
             <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-black text-slate-800 tracking-tight">Facilities</h3>
-                <span className="text-xs font-bold text-[#00A389] cursor-pointer hover:underline">
-                  View All ({detailGym.facilities?.length || 8})
+                <span className="text-xs font-bold text-[#00A389]">
+                  {detailGym.facilities?.length || 0} Registered
                 </span>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {(detailGym.facilities && detailGym.facilities.length > 0
-                  ? detailGym.facilities
-                  : [
-                    'Parking',
-                    'Locker',
-                    'Shower',
-                    'Air Conditioning',
-                    'Wi-Fi',
-                    'Cardio',
-                    'Personal Trainer',
-                    'Steam Bath',
-                  ]
-                ).map((fac, idx) => (
-                  <span
-                    key={idx}
-                    className="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-50 border border-slate-200 text-slate-700 flex items-center space-x-1.5"
-                  >
-                    <Sparkles className="h-3 w-3 text-[#00A389]" />
-                    <span>{fac}</span>
-                  </span>
-                ))}
-              </div>
+              {detailGym.facilities && detailGym.facilities.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {detailGym.facilities.map((fac, idx) => (
+                    <span
+                      key={idx}
+                      className="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-50 border border-slate-200 text-slate-700 flex items-center space-x-1.5"
+                    >
+                      <Sparkles className="h-3 w-3 text-[#00A389]" />
+                      <span>{fac}</span>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-6 text-center text-xs text-slate-400 font-medium">
+                  No facilities registered
+                </div>
+              )}
             </div>
 
             {/* Holidays */}
             <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
-              <h3 className="text-sm font-black text-slate-800 tracking-tight mb-4">Holidays</h3>
-              <div className="space-y-2.5 text-xs">
-                {(
-                  detailGym.holidays || [
-                    { date: '15 Aug 2025', name: 'Independence Day', isClosed: true },
-                    { date: '2 Oct 2025', name: 'Gandhi Jayanti', isClosed: true },
-                    { date: '20 Dec 2025', name: 'Gym Anniversary', isClosed: true },
-                  ]
-                ).map((holiday, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between py-2 px-3 bg-slate-50 rounded-xl border border-slate-100"
-                  >
-                    <div className="flex items-center space-x-3">
-                      <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                      <span className="font-bold text-slate-700">{holiday.date}</span>
-                      <span className="text-slate-500 font-medium">{holiday.name}</span>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                      Closed
-                    </span>
-                  </div>
-                ))}
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-black text-slate-800 tracking-tight">Holidays</h3>
+                {gymHolidays.length > 0 && (
+                  <span className="text-xs font-bold text-[#00A389]">
+                    {gymHolidays.length} Scheduled
+                  </span>
+                )}
               </div>
+              {gymHolidays.length > 0 ? (
+                <div className="space-y-2.5 text-xs">
+                  {gymHolidays.map((holiday, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between py-2 px-3 bg-slate-50 rounded-xl border border-slate-100"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                        <span className="font-bold text-slate-700">{holiday.date}</span>
+                        <span className="text-slate-500 font-medium">{holiday.name}</span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                        {holiday.isClosed ? 'Closed' : 'Special Hours'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-6 text-center text-xs text-slate-400 font-medium">
+                  No upcoming holidays scheduled
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -835,7 +1485,7 @@ export default function Gyms() {
                   <span>Gym is Live</span>
                 </div>
                 <button
-                  onClick={() => handleDeactivate(detailGym.id || detailGym._id || detailGym.slug)}
+                  onClick={() => handleDeactivate(detailGym.id || detailGym._id || detailGym.slug, detailGym.gymName)}
                   className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl font-bold text-xs bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition-all cursor-pointer"
                 >
                   Deactivate Gym
@@ -942,7 +1592,7 @@ export default function Gyms() {
                       1 Month (Current)
                     </span>
                     <span className="text-2xl font-black text-slate-900 mt-1 block">
-                      ₹{detailGym.monthlyMembershipPrice || 2000}
+                      {detailGym.monthlyMembershipPrice ? `₹${detailGym.monthlyMembershipPrice.toLocaleString('en-IN')}` : 'N/A'}
                     </span>
                     <span className="text-[11px] text-[#00A389] font-bold">Active Tariff</span>
                   </div>
@@ -952,7 +1602,7 @@ export default function Gyms() {
                       3 Months (Current)
                     </span>
                     <span className="text-2xl font-black text-teal-700 mt-1 block">
-                      ₹{detailGym.threeMonthMembershipPrice || 5500}
+                      {detailGym.threeMonthMembershipPrice ? `₹${detailGym.threeMonthMembershipPrice.toLocaleString('en-IN')}` : 'N/A'}
                     </span>
                     <span className="text-[11px] text-[#00A389] font-bold">Active Tariff</span>
                   </div>
@@ -991,24 +1641,24 @@ export default function Gyms() {
                                 effectiveFrom: detailGym.createdAt || '2025-01-01',
                                 effectiveTo: null,
                                 changedByRole: 'SYSTEM' as const,
-                                changeReason: 'Initial baseline tariff',
+                                changeReason: 'Active base tariff',
                               },
-                              {
+                              ...(detailGym.monthlyMembershipPrice ? [{
                                 planType: 'MONTHLY_1' as const,
-                                price: detailGym.monthlyMembershipPrice || 2000,
+                                price: detailGym.monthlyMembershipPrice,
                                 effectiveFrom: detailGym.createdAt || '2025-01-01',
                                 effectiveTo: null,
                                 changedByRole: 'SYSTEM' as const,
-                                changeReason: 'Initial baseline tariff',
-                              },
-                              {
+                                changeReason: 'Active base tariff',
+                              }] : []),
+                              ...(detailGym.threeMonthMembershipPrice ? [{
                                 planType: 'MONTHLY_3' as const,
-                                price: detailGym.threeMonthMembershipPrice || 5500,
+                                price: detailGym.threeMonthMembershipPrice,
                                 effectiveFrom: detailGym.createdAt || '2025-01-01',
                                 effectiveTo: null,
                                 changedByRole: 'SYSTEM' as const,
-                                changeReason: 'Initial baseline tariff',
-                              },
+                                changeReason: 'Active base tariff',
+                              }] : []),
                             ]
                         ).map((record, rIdx) => {
                           const isActive = !record.effectiveTo;
@@ -1073,14 +1723,6 @@ export default function Gyms() {
                     </table>
                   </div>
                 </div>
-
-                {/* Explanatory note */}
-                <div className="p-4 bg-teal-50/70 border border-teal-200/80 rounded-2xl text-xs text-slate-700 flex items-start space-x-2.5">
-                  <ShieldCheck className="w-4 h-4 text-[#00A389] shrink-0 mt-0.5" />
-                  <p className="leading-relaxed">
-                    <strong>Date-Weighted Accounting Protected:</strong> GYMON uses these date windows to guarantee that historical period revenue calculations (such as yearly totals and monthly reports) apply the exact price active at the time of customer visit, preventing distortions when gym owners update their tariffs.
-                  </p>
-                </div>
               </div>
 
               {/* Modal Footer */}
@@ -1103,8 +1745,21 @@ export default function Gyms() {
   // =========================================================================
   // VIEW 2: SA-003 GYMS LIST (/gyms)
   // =========================================================================
+  if (isLoading) {
+    return <GymsListSkeleton />;
+  }
+
   return (
     <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+            Gyms
+          </h1>
+        </div>
+      </div>
+
       {/* 1. TOP METRICS BANNER */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Gyms */}
@@ -1123,7 +1778,6 @@ export default function Gyms() {
               {isLoading ? '-' : totalGyms}
             </div>
             <p className="text-xs font-bold text-slate-700 mt-1">Total Gyms</p>
-            <p className="text-[10px] text-slate-400">All Registered Locations</p>
           </div>
         </div>
 
@@ -1148,7 +1802,6 @@ export default function Gyms() {
               )}
             </div>
             <p className="text-xs font-bold text-slate-700 mt-1">Pending Approval</p>
-            <p className="text-[10px] text-slate-400">Awaiting Verification</p>
           </div>
         </div>
 
@@ -1168,7 +1821,6 @@ export default function Gyms() {
               {isLoading ? '-' : approvedCount}
             </div>
             <p className="text-xs font-bold text-slate-700 mt-1">Approved & Live</p>
-            <p className="text-[10px] text-slate-400">Published to Customers</p>
           </div>
         </div>
 
@@ -1188,7 +1840,6 @@ export default function Gyms() {
               {isLoading ? '-' : inactiveCount}
             </div>
             <p className="text-xs font-bold text-slate-700 mt-1">Draft / Inactive</p>
-            <p className="text-[10px] text-slate-400">Paused or Rejected</p>
           </div>
         </div>
       </div>
@@ -1296,7 +1947,7 @@ export default function Gyms() {
 
         {/* Search, Filter & Sort Row */}
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-          {/* Left: Search Box, Filter Button, and Master Data City Selector */}
+          {/* Left: Search Box and Reset Filter Button */}
           <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2.5 max-w-2xl">
             {/* Search Box */}
             <div className="relative flex-1">
@@ -1305,7 +1956,7 @@ export default function Gyms() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by gym name, city, provider..."
+                placeholder="Search by gym name, Gym ID (e.g. GN-G-26-00001), city, provider..."
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#00A389] focus:bg-white transition-all"
               />
             </div>
@@ -1313,47 +1964,25 @@ export default function Gyms() {
             {/* Filter Reset / Trigger Button */}
             <button
               onClick={() => {
-                setSelectedCityFilter('ALL');
                 setSearchQuery('');
                 setStatusFilter('ALL');
               }}
               title={
-                selectedCityFilter !== 'ALL' || searchQuery || statusFilter !== 'ALL'
+                searchQuery || statusFilter !== 'ALL'
                   ? 'Click to reset all active filters'
                   : 'Filter gyms'
               }
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center space-x-1.5 shrink-0 ${selectedCityFilter !== 'ALL' || searchQuery || statusFilter !== 'ALL'
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center space-x-1.5 shrink-0 ${searchQuery || statusFilter !== 'ALL'
                 ? 'bg-teal-50 border-teal-300 text-[#00A389] hover:bg-teal-100 shadow-2xs'
                 : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
             >
               <Filter className="h-3.5 w-3.5" />
-              <span>filter</span>
-              {(selectedCityFilter !== 'ALL' || searchQuery || statusFilter !== 'ALL') && (
+              <span>Reset</span>
+              {(searchQuery || statusFilter !== 'ALL') && (
                 <span className="h-1.5 w-1.5 rounded-full bg-[#00A389]" />
               )}
             </button>
-
-            {/* Cities Filter Dropdown */}
-            <div className="relative shrink-0">
-              <select
-                value={selectedCityFilter}
-                onChange={(e) => setSelectedCityFilter(e.target.value)}
-                aria-label="Cities"
-                className={`appearance-none rounded-xl pl-3 pr-8 py-2 text-xs font-semibold focus:outline-none cursor-pointer transition-colors border ${selectedCityFilter !== 'ALL'
-                  ? 'bg-teal-50 border-teal-300 text-[#00A389] font-bold shadow-2xs'
-                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300 focus:border-[#00A389]'
-                  }`}
-              >
-                <option value="ALL">Cities</option>
-                {masterCities.map((c) => (
-                  <option key={c.id} value={c.name}>
-                    {c.name} {c.status === 'Active' ? '' : '(Inactive)'}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
           </div>
 
           {/* Sort & View Toggle */}
@@ -1433,14 +2062,12 @@ export default function Gyms() {
                 <tr className="bg-slate-50/70 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   <th className="px-6 py-3.5">Gym & Location</th>
                   <th className="px-6 py-3.5">Provider (Partner)</th>
-                  <th className="px-6 py-3.5">Gym Type</th>
                   <th className="px-6 py-3.5">Pass Rates</th>
-                  <th className="px-6 py-3.5">Status</th>
                   <th className="px-6 py-3.5 text-right">Approval Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredGyms.map((gym) => {
+                {filteredGyms.map((gym, idx) => {
                   const isPending =
                     gym.status === 'PENDING_APPROVAL' || gym.status === 'Pending Review';
                   const isApproved = gym.status === 'APPROVED' || gym.status === 'Live';
@@ -1450,32 +2077,92 @@ export default function Gyms() {
                       : 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=400&q=80';
 
                   const gymTargetId = gym.id || gym._id || gym.slug;
+                  const gymDisplayId = formatGymId(gym.gymId, idx);
 
                   return (
                     <tr
                       key={gymTargetId}
                       className="hover:bg-slate-50/60 transition-colors"
                     >
-                      {/* Gym & Location */}
+                      {/* Gym & Location + Status & Gym Type + Gym ID at bottom */}
                       <td className="px-6 py-4">
                         <div className="flex items-center space-x-3.5">
                           <img
                             src={thumbnail}
                             alt=""
-                            className="h-12 w-12 rounded-xl object-cover shrink-0 border border-slate-200 shadow-2xs"
+                            className="h-14 w-14 rounded-xl object-cover shrink-0 border border-slate-200 shadow-2xs"
                           />
-                          <div>
-                            <button
-                              onClick={() => navigate(`/gyms/${gymTargetId}`)}
-                              className="font-bold text-slate-900 hover:text-[#00A389] transition-colors text-left line-clamp-1 cursor-pointer text-sm"
-                            >
-                              {gym.gymName}
-                            </button>
-                            <div className="flex items-center space-x-1 text-slate-500 mt-0.5">
+                          <div className="min-w-0">
+                            {/* Gym Name + Gym Type Badge */}
+                            <div className="flex items-center space-x-2">
+                              <button
+                                onClick={() => navigate(`/gyms/${gymTargetId}`)}
+                                className="font-bold text-slate-900 hover:text-[#00A389] transition-colors text-left line-clamp-1 cursor-pointer text-sm"
+                              >
+                                {gym.gymName}
+                              </button>
+
+                              {/* Gym Type */}
+                              <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                                <Layers className="h-2.5 w-2.5 text-slate-400" />
+                                <span>{gym.gymType || 'Unisex'}</span>
+                              </span>
+                            </div>
+
+                            {/* Location */}
+                            <div className="flex items-center space-x-1 text-slate-500 text-xs mt-0.5">
                               <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
-                              <span className="truncate max-w-[200px]">
+                              <span className="truncate max-w-[280px]">
                                 {gym.city} • {gym.address}
                               </span>
+                            </div>
+
+                            {/* Bottom: Gym ID & Status Badge */}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              <div className="inline-flex items-center space-x-1 bg-slate-100 hover:bg-slate-200/80 px-2 py-0.5 rounded-md border border-slate-200/90 transition-colors">
+                                <span className="font-mono text-[10px] font-bold text-slate-700 select-all tracking-tight" title={gymDisplayId}>
+                                  {gymDisplayId}
+                                </span>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    copyToClipboard(gymDisplayId, `table-gym-${gymTargetId}`);
+                                  }}
+                                  className="text-slate-400 hover:text-teal-600 p-0.5 rounded transition-colors cursor-pointer"
+                                  title="Copy Gym ID"
+                                >
+                                  {copiedKey === `table-gym-${gymTargetId}` ? (
+                                    <Check className="w-3 h-3 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="w-3 h-3" />
+                                  )}
+                                </button>
+                              </div>
+
+                              {/* Status Badge at the bottom */}
+                              {isPending && (
+                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                                  <span>Pending Review</span>
+                                </span>
+                              )}
+                              {isApproved && (
+                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                                  <span>Live</span>
+                                </span>
+                              )}
+                              {(gym.status === 'REJECTED' || gym.status === 'Deactivated') && (
+                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                                  <span>{gym.status}</span>
+                                </span>
+                              )}
+                              {(gym.status === 'DRAFT' || gym.status === 'Draft') && (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                  Draft
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1500,14 +2187,6 @@ export default function Gyms() {
                         </div>
                       </td>
 
-                      {/* Gym Type */}
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700">
-                          <Layers className="h-3 w-3 text-slate-400" />
-                          <span>{gym.gymType || 'Unisex'}</span>
-                        </span>
-                      </td>
-
                       {/* Pass Rates */}
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="font-extrabold text-slate-900">
@@ -1519,33 +2198,6 @@ export default function Gyms() {
                             ? `₹${gym.monthlyMembershipPrice}/mo`
                             : '₹2000/mo'}
                         </div>
-                      </td>
-
-                      {/* Status Badge */}
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        {isPending && (
-                          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                            <Clock className="h-3 w-3 text-slate-500" />
-                            <span>Pending Review</span>
-                          </span>
-                        )}
-                        {isApproved && (
-                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                            <span>Live</span>
-                          </span>
-                        )}
-                        {(gym.status === 'REJECTED' || gym.status === 'Deactivated') && (
-                          <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-800 border border-rose-200">
-                            <XCircle className="h-3 w-3 text-rose-600" />
-                            <span>{gym.status}</span>
-                          </span>
-                        )}
-                        {(gym.status === 'DRAFT' || gym.status === 'Draft') && (
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">
-                            Draft
-                          </span>
-                        )}
                       </td>
 
                       {/* Actions */}
@@ -1616,7 +2268,7 @@ export default function Gyms() {
       ) : (
         /* GRID CARDS VIEW */
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredGyms.map((gym) => {
+          {filteredGyms.map((gym, idx) => {
             const isPending =
               gym.status === 'PENDING_APPROVAL' || gym.status === 'Pending Review';
             const isApproved = gym.status === 'APPROVED' || gym.status === 'Live';
@@ -1626,6 +2278,7 @@ export default function Gyms() {
                 : 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=600&q=80';
 
             const gymTargetId = gym.id || gym._id || gym.slug;
+            const gymDisplayId = formatGymId(gym.gymId, idx);
 
             return (
               <div
@@ -1654,9 +2307,14 @@ export default function Gyms() {
                       )}
                     </div>
 
-                    <div className="absolute bottom-3 left-3 text-white">
-                      <div className="text-base font-bold drop-shadow-xs">{gym.gymName}</div>
-                      <div className="text-xs text-slate-200 flex items-center space-x-1 drop-shadow-xs">
+                    <div className="absolute bottom-3 left-3 text-white max-w-[85%]">
+                      <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
+                        <span className="text-base font-bold drop-shadow-xs">{gym.gymName}</span>
+                        <span className="px-2 py-0.5 rounded-md bg-black/60 text-emerald-300 font-mono font-bold text-[10px] backdrop-blur-xs border border-emerald-400/30">
+                          {gymDisplayId}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-200 flex items-center space-x-1 drop-shadow-xs mt-0.5">
                         <MapPin className="h-3 w-3" />
                         <span>{gym.city}</span>
                       </div>
@@ -1727,6 +2385,31 @@ export default function Gyms() {
         onReject={handleReject}
         onUpdateGym={handleUpdateGym}
       />
+
+      {/* 5. CONFIRMATION MODAL */}
+      {confirmConfig && (
+        <ConfirmModal
+          isOpen={Boolean(confirmConfig)}
+          onClose={() => setConfirmConfig(null)}
+          onConfirm={async () => {
+            if (!confirmConfig) return;
+            try {
+              setIsConfirmLoading(true);
+              await confirmConfig.action();
+              setConfirmConfig(null);
+            } finally {
+              setIsConfirmLoading(false);
+            }
+          }}
+          title={confirmConfig.title}
+          description={confirmConfig.description}
+          itemName={confirmConfig.itemName}
+          itemType={confirmConfig.itemType}
+          confirmText={confirmConfig.confirmText}
+          variant={confirmConfig.variant}
+          isLoading={isConfirmLoading}
+        />
+      )}
     </div>
   );
 }

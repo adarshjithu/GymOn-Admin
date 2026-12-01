@@ -42,6 +42,9 @@ export default function GymReviewModal({
   const [editThreeMonth, setEditThreeMonth] = useState('');
   const [changeReason, setChangeReason] = useState('');
   const [isSavingPrice, setIsSavingPrice] = useState(false);
+  const [isEditingRules, setIsEditingRules] = useState(false);
+  const [editRules, setEditRules] = useState('');
+  const [isSavingRules, setIsSavingRules] = useState(false);
 
   if (!isOpen || !gym) return null;
 
@@ -131,9 +134,15 @@ export default function GymReviewModal({
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Slug: <span className="font-mono text-slate-600">/{gym.slug}</span> • City:{' '}
-                <span className="font-semibold text-slate-700">{gym.city}</span>
+              <p className="text-xs text-slate-500 font-medium mt-0.5 flex items-center space-x-1.5 flex-wrap">
+                {gym.gymId && (
+                  <span className="font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded font-bold text-[10px]">
+                    {gym.gymId}
+                  </span>
+                )}
+                <span>Slug: <span className="font-mono text-slate-600">/{gym.slug}</span></span>
+                <span>•</span>
+                <span>City: <span className="font-semibold text-slate-700">{gym.city}</span></span>
               </p>
             </div>
           </div>
@@ -319,7 +328,7 @@ export default function GymReviewModal({
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-slate-700 block mb-1">
-                    Reason for Price Change (Optional - Logged in Price History)
+                    Reason for Price Change
                   </label>
                   <input
                     type="text"
@@ -354,9 +363,6 @@ export default function GymReviewModal({
                   <div className="text-2xl font-black text-slate-900 mt-1">
                     ₹{gym.dayPassPrice}
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">
-                    Single entry day pass
-                  </div>
                 </div>
 
                 <div className="bg-teal-50/40 border border-teal-100 rounded-2xl p-4">
@@ -366,9 +372,6 @@ export default function GymReviewModal({
                   <div className="text-2xl font-black text-slate-900 mt-1">
                     {gym.monthlyMembershipPrice ? `₹${gym.monthlyMembershipPrice}` : 'Not Offered'}
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">
-                    30 days full gym access
-                  </div>
                 </div>
 
                 <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
@@ -377,9 +380,6 @@ export default function GymReviewModal({
                   </div>
                   <div className="text-2xl font-black text-slate-900 mt-1">
                     {gym.threeMonthMembershipPrice ? `₹${gym.threeMonthMembershipPrice}` : 'Not Offered'}
-                  </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">
-                    Quarterly recurring access
                   </div>
                 </div>
               </div>
@@ -490,6 +490,75 @@ export default function GymReviewModal({
             </div>
           )}
 
+          {/* 5B. Gym Rules */}
+          {(gym.gymRules?.trim() || onUpdateGym) && (
+            <div className="bg-slate-50/60 border border-slate-200/80 rounded-2xl p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Gym Rules
+                </h4>
+                {!isEditingRules && onUpdateGym && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditRules(gym.gymRules || '');
+                      setIsEditingRules(true);
+                    }}
+                    className="text-xs font-bold text-[#00A389] hover:underline flex items-center space-x-1 cursor-pointer"
+                  >
+                    <Edit2 className="h-3 w-3" />
+                    <span>{gym.gymRules?.trim() ? 'Edit' : 'Add'}</span>
+                  </button>
+                )}
+              </div>
+              {isEditingRules ? (
+                <div className="space-y-2">
+                  <textarea
+                    rows={3}
+                    value={editRules}
+                    onChange={(e) => setEditRules(e.target.value)}
+                    placeholder="e.g. Carry clean indoor shoes, wipe equipment after use..."
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#00A389]"
+                  />
+                  <div className="flex justify-end space-x-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingRules(false)}
+                      className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/50 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingRules}
+                      onClick={async () => {
+                        if (!onUpdateGym) return;
+                        try {
+                          setIsSavingRules(true);
+                          await onUpdateGym(gym.id || gym._id || gym.slug, {
+                            gymRules: editRules.trim(),
+                          });
+                          setIsEditingRules(false);
+                        } finally {
+                          setIsSavingRules(false);
+                        }
+                      }}
+                      className="px-4 py-1.5 rounded-xl bg-[#00A389] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {isSavingRules ? 'Saving...' : 'Save'}
+                    </button>
+                  </div>
+                </div>
+              ) : gym.gymRules && gym.gymRules.trim() ? (
+                <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                  {gym.gymRules}
+                </p>
+              ) : (
+                <p className="text-xs text-slate-400 italic">No gym rules added.</p>
+              )}
+            </div>
+          )}
+
           {/* 6. Facilities & Equipment */}
           {gym.facilities && gym.facilities.length > 0 && (
             <div className="space-y-2">
@@ -522,7 +591,20 @@ export default function GymReviewModal({
                     key={idx}
                     className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between text-xs"
                   >
-                    <span className="font-bold text-slate-800">{slot.day}</span>
+                    <div className="flex items-center space-x-1.5 flex-wrap">
+                      <span className="font-bold text-slate-800">{slot.day}</span>
+                      {slot.slotName && !slot.day?.includes(slot.slotName) && slot.slotName !== 'General' && (
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                          slot.slotName.toLowerCase().includes('women') || slot.slotName.toLowerCase().includes('ladies')
+                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                            : slot.slotName.toLowerCase().includes('men')
+                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                            : 'bg-teal-50 text-[#00A389] border border-teal-200'
+                        }`}>
+                          {slot.slotName}
+                        </span>
+                      )}
+                    </div>
                     {slot.isClosed ? (
                       <span className="text-rose-600 font-semibold">Closed</span>
                     ) : (

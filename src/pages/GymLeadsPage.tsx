@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   ArrowLeft,
   Building2,
@@ -11,15 +12,17 @@ import {
   Mail,
   Tag,
   MapPin,
-  TrendingUp,
   CheckCircle2,
   Clock,
+  ChevronLeft,
+  ChevronRight,
   Check,
   Copy,
   Sparkles,
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import type { GymItem, LeadItem, LeadStatus } from '../types';
+import { CustomerLeadsSkeleton } from '../components/skeletons';
 
 const getGymInitials = (gymName: string) => {
   if (!gymName) return 'GY';
@@ -113,120 +116,7 @@ export default function GymLeadsPage() {
       return matchName || matchId;
     });
 
-    if (directMatches.length >= 4) {
-      return directMatches;
-    }
-
-    // Default sample leads tailored strictly for this gym if database only has 1 or 2
-    const seedLeadsForGym: LeadItem[] = [
-      {
-        id: `lead-${gym.id}-1`,
-        customerName: 'John Mathew',
-        customerPhone: '+91 98765 43210',
-        customerEmail: 'john.mathew@example.com',
-        gymName: gym.gymName,
-        gymCity: gym.city || 'Kochi',
-        providerName: gym.providerName || 'Partner Provider',
-        visitDate: '15 Jul 2025',
-        time: '6:00 PM',
-        status: 'Closed',
-        source: 'DAY_PASS_ENQUIRY',
-      },
-      {
-        id: `lead-${gym.id}-2`,
-        customerName: 'Rahul Varma',
-        customerPhone: '+91 91234 56789',
-        editedPhone: '+91 91234 56789',
-        originalPhone: '+91 98450 12345',
-        isPhoneEdited: true,
-        phoneEditedBy: 'provider',
-        phoneEditedAt: '14 Jul 2025, 05:20 PM',
-        customerEmail: 'rahul.v@example.com',
-        gymName: gym.gymName,
-        gymCity: gym.city || 'Kochi',
-        providerName: gym.providerName || 'Partner Provider',
-        visitDate: '15 Jul 2025',
-        time: '7:00 PM',
-        status: 'Closed',
-        source: 'MEMBERSHIP',
-      },
-      {
-        id: `lead-${gym.id}-3`,
-        customerName: 'Anand Krishnan',
-        customerPhone: '+91 99987 66554',
-        customerEmail: 'anand.k@example.com',
-        gymName: gym.gymName,
-        gymCity: gym.city || 'Kochi',
-        providerName: gym.providerName || 'Partner Provider',
-        visitDate: '15 Jul 2025',
-        time: '5:30 PM',
-        status: 'Contacted',
-        source: 'WHATSAPP',
-      },
-      {
-        id: `lead-${gym.id}-4`,
-        customerName: 'Priya Nambiar',
-        customerPhone: '+91 98991 22334',
-        customerEmail: 'priya.n@example.com',
-        gymName: gym.gymName,
-        gymCity: gym.city || 'Kochi',
-        providerName: gym.providerName || 'Partner Provider',
-        visitDate: '14 Jul 2025',
-        time: '4:45 PM',
-        status: 'Closed',
-        source: 'DAY_PASS_ENQUIRY',
-      },
-      {
-        id: `lead-${gym.id}-5`,
-        customerName: 'Vishnu Das',
-        customerPhone: '+91 77565 55443',
-        customerEmail: 'vishnu.das@example.com',
-        gymName: gym.gymName,
-        gymCity: gym.city || 'Kochi',
-        providerName: gym.providerName || 'Partner Provider',
-        visitDate: '14 Jul 2025',
-        time: '8:00 PM',
-        status: 'Closed',
-        source: 'DIRECT',
-      },
-      {
-        id: `lead-${gym.id}-6`,
-        customerName: 'Deepak Mohan',
-        customerPhone: '+91 98451 98765',
-        customerEmail: 'deepak.m@example.com',
-        gymName: gym.gymName,
-        gymCity: gym.city || 'Kochi',
-        providerName: gym.providerName || 'Partner Provider',
-        visitDate: '13 Jul 2025',
-        time: '6:15 PM',
-        status: 'Contacted',
-        source: 'DAY_PASS_ENQUIRY',
-      },
-      {
-        id: `lead-${gym.id}-7`,
-        customerName: 'Kavya Suresh',
-        customerPhone: '+91 97455 33221',
-        customerEmail: 'kavya.s@example.com',
-        gymName: gym.gymName,
-        gymCity: gym.city || 'Kochi',
-        providerName: gym.providerName || 'Partner Provider',
-        visitDate: '13 Jul 2025',
-        time: '7:45 PM',
-        status: 'New',
-        source: 'MEMBERSHIP',
-      },
-    ];
-
-    // Combine any direct matches with gym seeds avoiding duplicate IDs
-    const existingIds = new Set(directMatches.map((l) => l.id || (l as any)._id));
-    const combined = [...directMatches];
-    seedLeadsForGym.forEach((seed) => {
-      if (!existingIds.has(seed.id)) {
-        combined.push(seed);
-      }
-    });
-
-    return combined;
+    return directMatches;
   }, [gym, allLeads]);
 
   // Filtered leads by search, status, and date strictly for this gym
@@ -259,6 +149,21 @@ export default function GymLeadsPage() {
     });
   }, [gymLeads, searchQuery, statusFilter, dateFilter]);
 
+  // Pagination state (10 per page)
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
+
+  // Reset page when any filter changes
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, statusFilter, dateFilter]);
+
+  const paginatedLeads = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredLeads.slice(start, start + pageSize);
+  }, [filteredLeads, page, pageSize]);
+
   // Quick stats
   const stats = useMemo(() => {
     const total = gymLeads.length;
@@ -289,8 +194,7 @@ export default function GymLeadsPage() {
       if (selectedLeadForModal && (selectedLeadForModal.id === leadId || (selectedLeadForModal as any)._id === leadId)) {
         setSelectedLeadForModal((prev) => (prev ? { ...prev, status: newStatus } : null));
       }
-      setFeedback(`Lead status updated to "${newStatus}"!`);
-      setTimeout(() => setFeedback(null), 3000);
+      toast.success(`Lead status updated to "${newStatus}"!`);
     } catch {
       // Local fallback
       setAllLeads((prev) =>
@@ -300,8 +204,7 @@ export default function GymLeadsPage() {
             : l
         )
       );
-      setFeedback(`Lead status updated to "${newStatus}"!`);
-      setTimeout(() => setFeedback(null), 3000);
+      toast.success(`Lead status updated to "${newStatus}"!`);
     }
   };
 
@@ -351,8 +254,7 @@ export default function GymLeadsPage() {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    setFeedback(`Exported ${filteredLeads.length} leads for ${gym.gymName} to CSV!`);
-    setTimeout(() => setFeedback(null), 3500);
+    toast.success(`Exported ${filteredLeads.length} leads for ${gym.gymName} to CSV!`);
   };
 
   const copyGymId = () => {
@@ -364,12 +266,7 @@ export default function GymLeadsPage() {
   };
 
   if (isLoading && !gym) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-3">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#00A389]" />
-        <p className="text-xs font-semibold text-slate-500">Loading gym leads...</p>
-      </div>
-    );
+    return <CustomerLeadsSkeleton />;
   }
 
   if (!gym) {
@@ -416,20 +313,11 @@ export default function GymLeadsPage() {
         {/* Top-Right Action Buttons */}
         <div className="flex items-center space-x-2">
           <button
-            onClick={() => navigate(`/gyms/${gymIdParam}/analysis`)}
-            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
-            title={`View performance & revenue analytics for ${gym.gymName}`}
-          >
-            <TrendingUp className="w-3.5 h-3.5 text-slate-500" />
-            <span>Analysis page</span>
-          </button>
-
-          <button
             onClick={() => navigate(`/gyms/${gymIdParam}`)}
-            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-[#00A389] border border-teal-200/90 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
           >
-            <Building2 className="w-3.5 h-3.5 text-slate-500" />
-            <span>Gym Profile</span>
+            <Building2 className="w-3.5 h-3.5 text-[#00A389]" />
+            <span>Gym Details</span>
           </button>
 
           <button
@@ -765,7 +653,7 @@ export default function GymLeadsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
-                {filteredLeads.map((lead) => {
+                {paginatedLeads.map((lead) => {
                   const isClosed = lead.status === 'Closed' || lead.status === 'CLOSED';
                   const isContacted = lead.status === 'Contacted' || lead.status === 'CONTACTED';
                   const isNew = lead.status === 'New' || lead.status === 'NEW';
@@ -887,6 +775,80 @@ export default function GymLeadsPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Centered Pagination Footer */}
+        {filteredLeads.length > 0 && (
+          <div className="px-6 py-4 bg-slate-50/50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 relative">
+            <div className="sm:w-1/3 text-center sm:text-left">
+              <span>
+                Showing{' '}
+                <strong className="text-slate-800 font-bold">
+                  {(page - 1) * pageSize + 1}
+                </strong>{' '}
+                to{' '}
+                <strong className="text-slate-800 font-bold">
+                  {Math.min(page * pageSize, filteredLeads.length)}
+                </strong>{' '}
+                of <strong className="text-slate-800 font-bold">{filteredLeads.length}</strong> leads
+              </span>
+            </div>
+
+            <div className="sm:w-1/3 flex items-center justify-center space-x-1.5">
+              <button
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                title="Previous page"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pNum) => {
+                if (
+                  totalPages > 6 &&
+                  pNum !== 1 &&
+                  pNum !== totalPages &&
+                  Math.abs(pNum - page) > 1
+                ) {
+                  if (pNum === 2 || pNum === totalPages - 1) {
+                    return (
+                      <span key={pNum} className="px-1 text-slate-400 select-none">
+                        ...
+                      </span>
+                    );
+                  }
+                  return null;
+                }
+
+                const isActive = pNum === page;
+                return (
+                  <button
+                    key={pNum}
+                    onClick={() => setPage(pNum)}
+                    className={`min-w-8 h-8 px-2.5 rounded-lg font-bold text-xs transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-[#00A389] text-white shadow-2xs'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pNum}
+                  </button>
+                );
+              })}
+
+              <button
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shadow-2xs"
+                title="Next page"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="hidden sm:block sm:w-1/3" />
           </div>
         )}
       </div>

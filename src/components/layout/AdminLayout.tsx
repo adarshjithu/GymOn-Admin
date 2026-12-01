@@ -37,7 +37,7 @@ export default function AdminLayout({ onLogout }: AdminLayoutProps) {
   };
 
   return (
-    <div className="flex h-screen bg-[#F8FAFC] font-sans antialiased overflow-hidden text-slate-800 relative">
+    <div className="flex h-screen bg-[#EEF2F6] font-sans antialiased overflow-hidden text-slate-800 relative">
       {/* Mobile Drawer Backdrop Overlay */}
       {isMobileOpen && (
         <div
@@ -63,7 +63,7 @@ export default function AdminLayout({ onLogout }: AdminLayoutProps) {
         />
 
         {/* Dynamic Route Pages Rendered by React Router */}
-        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 bg-[#F8FAFC] overflow-y-auto">
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 bg-[#EEF2F6] overflow-y-auto">
           <div className="max-w-7xl mx-auto space-y-5">
             {/* Breadcrumb Navigation in content top section */}
             <Breadcrumbs />

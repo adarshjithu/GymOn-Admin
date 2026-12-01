@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   ChevronRight,
   ChevronDown,
@@ -113,13 +114,12 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
       const updated = await adminApi.approveGym(gymId);
       adminApi.addActivityLog('Approved Gym', `Approved ${updated.gymName}`);
       setSelectedGym(updated);
-      setFeedback(`Gym "${updated.gymName}" has been successfully approved and is now LIVE!`);
+      toast.success(`Gym "${updated.gymName}" has been successfully approved and is now LIVE!`);
       loadData();
       outletCtx.refreshPendingCount?.();
       if (onGymApproved) onGymApproved();
-      setTimeout(() => setFeedback(null), 4000);
     } catch (err: any) {
-      alert(err?.message || 'Failed to approve gym');
+      toast.error(err?.message || 'Failed to approve gym');
     }
   };
 
@@ -129,11 +129,10 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
       const updated = await adminApi.updateGymStatus(gymId, 'Deactivated', false);
       adminApi.addActivityLog('Deactivated Gym', `Deactivated ${updated.gymName}`);
       setSelectedGym(updated);
-      setFeedback(`Gym "${updated.gymName}" has been deactivated.`);
+      toast.success(`Gym "${updated.gymName}" has been deactivated.`);
       loadData();
-      setTimeout(() => setFeedback(null), 4000);
     } catch (err: any) {
-      alert(err?.message || 'Failed to deactivate gym');
+      toast.error(err?.message || 'Failed to deactivate gym');
     }
   };
 
@@ -142,11 +141,10 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
       const updated = await adminApi.suspendProvider(providerId);
       adminApi.addActivityLog('Suspended Provider', `Suspended ${updated.name}`);
       setSelectedProvider(updated);
-      setFeedback(`Provider "${updated.name}" has been suspended.`);
+      toast.success(`Provider "${updated.name}" has been suspended.`);
       loadData();
-      setTimeout(() => setFeedback(null), 4000);
     } catch (err: any) {
-      alert(err?.message || 'Failed to suspend provider');
+      toast.error(err?.message || 'Failed to suspend provider');
     }
   };
 
@@ -155,11 +153,10 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
       const updated = await adminApi.reactivateProvider(providerId);
       adminApi.addActivityLog('Reactivated Provider', `Reactivated ${updated.name}`);
       setSelectedProvider(updated);
-      setFeedback(`Provider "${updated.name}" has been reactivated.`);
+      toast.success(`Provider "${updated.name}" has been reactivated.`);
       loadData();
-      setTimeout(() => setFeedback(null), 4000);
     } catch (err: any) {
-      alert(err?.message || 'Failed to reactivate provider');
+      toast.error(err?.message || 'Failed to reactivate provider');
     }
   };
 
@@ -168,11 +165,10 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
       const updated = await adminApi.approveProvider(providerId);
       adminApi.addActivityLog('Approved Provider', `Approved ${updated.name}`);
       setSelectedProvider(updated);
-      setFeedback(`Provider "${updated.name}" has been approved.`);
+      toast.success(`Provider "${updated.name}" has been approved.`);
       loadData();
-      setTimeout(() => setFeedback(null), 4000);
     } catch (err: any) {
-      alert(err?.message || 'Failed to approve provider');
+      toast.error(err?.message || 'Failed to approve provider');
     }
   };
 
@@ -555,7 +551,7 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
                   </button>
                 )}
                 <button
-                  onClick={() => alert(`Message interface opened for ${selectedProvider.name}`)}
+                  onClick={() => toast(`Message interface opened for ${selectedProvider.name}`)}
                   className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-[#00A389] bg-teal-50 border border-teal-200 hover:bg-teal-100 transition-colors cursor-pointer"
                 >
                   Send Message
@@ -567,7 +563,7 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
           {/* Registered Gyms Table */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
             <h3 className="text-sm font-black text-slate-800 tracking-tight mb-4">
-              Registered Gyms ({getProviderGyms(selectedProvider.name, selectedProvider.id).length})
+              Gyms ({getProviderGyms(selectedProvider.name, selectedProvider.id).length})
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -622,30 +618,27 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
           </div>
 
           {/* Provider Timeline */}
-          <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
-            <h3 className="text-sm font-black text-slate-800 tracking-tight mb-6">
-              Provider Timeline
-            </h3>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative">
-              <div className="hidden sm:block absolute top-3 left-6 right-6 h-0.5 bg-emerald-200 z-0" />
-              {(selectedProvider.timeline || [
-                { date: '12 Jul 2025', title: 'Registered' },
-                { date: '13 Jul 2025', title: 'Gym Submitted' },
-                { date: '14 Jul 2025', title: 'Approved' },
-                { date: '15 Jul 2025', title: 'Updated Profile' },
-              ]).map((step, idx) => (
-                <div key={idx} className="flex sm:flex-col items-center space-x-3 sm:space-x-0 relative z-10">
-                  <div className="h-7 w-7 rounded-full bg-emerald-500 text-white flex items-center justify-center font-bold text-xs shadow-md">
-                    <Check className="h-4 w-4 stroke-[3]" />
+          {selectedProvider.timeline && selectedProvider.timeline.length > 0 && (
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs">
+              <h3 className="text-sm font-black text-slate-800 tracking-tight mb-6">
+                Provider Timeline
+              </h3>
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative">
+                <div className="hidden sm:block absolute top-3 left-6 right-6 h-0.5 bg-emerald-200 z-0" />
+                {selectedProvider.timeline.map((step, idx) => (
+                  <div key={idx} className="flex sm:flex-col items-center space-x-3 sm:space-x-0 relative z-10">
+                    <div className="h-7 w-7 rounded-full bg-emerald-500 text-white flex items-center justify-center font-bold text-xs shadow-md">
+                      <Check className="h-4 w-4 stroke-[3]" />
+                    </div>
+                    <div className="text-left sm:text-center mt-2">
+                      <div className="text-[10px] text-slate-400 font-semibold">{step.date}</div>
+                      <div className="text-xs font-bold text-slate-800">{step.title}</div>
+                    </div>
                   </div>
-                  <div className="text-left sm:text-center mt-2">
-                    <div className="text-[10px] text-slate-400 font-semibold">{step.date}</div>
-                    <div className="text-xs font-bold text-slate-800">{step.title}</div>
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -779,6 +772,12 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
                       'A premium fitness center with world class equipment and certified trainers.'}
                   </p>
                 </div>
+                <div className="pt-2 border-t border-slate-50">
+                  <span className="text-slate-400 font-medium block mb-1">Gym Rules</span>
+                  <p className="text-slate-600 leading-relaxed font-normal whitespace-pre-line">
+                    {selectedGym.gymRules?.trim() || 'No gym rules added.'}
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -790,24 +789,27 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
                   <h3 className="text-sm font-black text-slate-800 tracking-tight">
                     Facilities
                   </h3>
-                  <span className="text-xs font-bold text-[#00A389] cursor-pointer hover:underline">
-                    View All ({selectedGym.facilities?.length || 8})
+                  <span className="text-xs font-bold text-[#00A389]">
+                    {selectedGym.facilities?.length || 0} Listed
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {(selectedGym.facilities && selectedGym.facilities.length > 0
-                    ? selectedGym.facilities
-                    : ['Parking', 'Locker', 'Shower', 'Air Conditioning', 'Wi-Fi', 'Cardio', 'Personal Trainer', 'Steam Bath']
-                  ).map((fac, idx) => (
-                    <span
-                      key={idx}
-                      className="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-50 border border-slate-200 text-slate-700 flex items-center space-x-1.5"
-                    >
-                      <Sparkles className="h-3 w-3 text-[#00A389]" />
-                      <span>{fac}</span>
-                    </span>
-                  ))}
-                </div>
+                {selectedGym.facilities && selectedGym.facilities.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {selectedGym.facilities.map((fac, idx) => (
+                      <span
+                        key={idx}
+                        className="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-50 border border-slate-200 text-slate-700 flex items-center space-x-1.5"
+                      >
+                        <Sparkles className="h-3 w-3 text-[#00A389]" />
+                        <span>{fac}</span>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="py-4 text-center text-xs text-slate-400 font-medium">
+                    No facilities registered
+                  </div>
+                )}
               </div>
 
               {/* Holidays */}
@@ -815,27 +817,29 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
                 <h3 className="text-sm font-black text-slate-800 tracking-tight mb-4">
                   Holidays
                 </h3>
-                <div className="space-y-2.5 text-xs">
-                  {(selectedGym.holidays || [
-                    { date: '15 Aug 2025', name: 'Independence Day', isClosed: true },
-                    { date: '2 Oct 2025', name: 'Gandhi Jayanti', isClosed: true },
-                    { date: '20 Dec 2025', name: 'Gym Anniversary', isClosed: true },
-                  ]).map((holiday, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between py-2 px-3 bg-slate-50 rounded-xl border border-slate-100"
-                    >
-                      <div className="flex items-center space-x-3">
-                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                        <span className="font-bold text-slate-700">{holiday.date}</span>
-                        <span className="text-slate-500 font-medium">{holiday.name}</span>
+                {selectedGym.holidays && selectedGym.holidays.length > 0 ? (
+                  <div className="space-y-2.5 text-xs">
+                    {selectedGym.holidays.map((holiday, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between py-2 px-3 bg-slate-50 rounded-xl border border-slate-100"
+                      >
+                        <div className="flex items-center space-x-3">
+                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                          <span className="font-bold text-slate-700">{holiday.date}</span>
+                          <span className="text-slate-500 font-medium">{holiday.name}</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                          {holiday.isClosed ? 'Closed' : 'Special Hours'}
+                        </span>
                       </div>
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                        Closed
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="py-4 text-center text-xs text-slate-400 font-medium">
+                    No upcoming holidays scheduled
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -873,7 +877,7 @@ export default function ProvidersAndGyms({ initialGymId, onGymApproved }: Provid
 
               {/* More Actions Dropdown */}
               <button
-                onClick={() => alert(`Additional actions: Edit SEO tags, Re-assign ownership, Audit logs.`)}
+                onClick={() => toast(`Additional actions: Edit SEO tags, Re-assign ownership, Audit logs.`)}
                 className="px-4 py-2.5 rounded-xl font-bold text-xs border border-slate-200 text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 More Actions ▾
